@@ -1,0 +1,19 @@
+# dependencies
+node_modules
+
+# build output
+dist
+dist-ssr
+*.tsbuildinfo
+
+# test coverage
+coverage
+
+# local env / editor
+*.local
+.DS_Store
+.idea
+*.log
+
+# Claude Code local (machine-specific) settings
+.claude/settings.local.json

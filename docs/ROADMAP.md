@@ -1,0 +1,357 @@
+# Development Roadmap — *Cozy Optimization City-Builder*
+
+> From an empty repository to a polished **Version 1.0**, for a **solo developer using AI-assisted development (Claude Code)** on the fixed stack: React · TypeScript · Vite · Tailwind · Zustand · Motion · Tauri · Vitest. Single-player, no backend, local data.
+
+**Companion documents:** [GDD.md](GDD.md) (design) · [TDD.md](TDD.md) (architecture) · [MVP.md](MVP.md) (validated scope).
+**Last updated:** 2026-06-28
+
+---
+
+## How to read this roadmap
+
+This is both a **build plan** and a **project-management guide**. Three rules shape the entire ordering, and understanding them explains every decision below:
+
+1. **Vertical slices, not isolated systems.** Every milestone ends in a *playable build* and adds one major system *wired into the existing game* — never a component built in isolation to integrate "later." This keeps the game playable from the second milestone and surfaces integration problems immediately, when they're cheap.
+
+2. **Build the seams now, defer the features** (TDD §88). The seven architectural seams — deterministic headless sim, layered versioned saves, event bus, modifier stack, content registry, spatial/clock services, and the lint boundaries that enforce them — are *cheap when laid early and ruinous to retrofit.* They go in first (M0–M1). Everything after is an *addition at the edges* (data, a component, a subscriber, a modifier), which is what lets a solo dev add big systems without rewrites.
+
+3. **Differentiator first, then depth, then breadth, then polish-to-ship.** The game's central bet (placement matters) is validated before any depth is built (Phase 3 / Checkpoint A). Depth systems come next, dense UI comes only once depth justifies it, threats come only once the calm loop is proven, and balance/perf/migration come last.
+
+**Effort sizing** uses T-shirt sizes for a solo dev with AI assistance: **S** ≈ a few days · **M** ≈ 1–2 weeks · **L** ≈ 2–4 weeks. These are *rough and calendar-relative* — a solo project's biggest variable is the developer's available hours, so treat sizes as *relative weight*, not commitments. The MVP (through Checkpoint A) is roughly the first third of the project; reaching v1.0 is plausibly 7–12 months part-time.
+
+**Cross-references:** milestones that correspond to the MVP doc's slices are marked `(= MVP Mx)`. Decisions D1–D7 are from the TDD; P1–P4 from the MVP.
+
+---
+
+## Resolved roadmap parameters (feasibility review pass)
+
+| # | Parameter | Decision | Effect on the plan |
+|---|---|---|---|
+| R1 | **Capacity** | **Part-time, ~15–20 h/wk.** | The 7–12 month envelope holds *for the lean v1.0 below*; expect the upper end. Sizes stand as written. |
+| R2 | **v1.0 scope** | **Lean v1.0; the rest ships post-launch** (see table). | Phases 6–7 narrow to a defined floor. This is now the *plan of record*, not a fallback. |
+| R3 | **Playtesters** | **Friends & family** (primary source). | Adequate for loop sanity checks (Checkpoint A); **insufficient for the cozy-audience threat validation (Checkpoint C)** — see the flagged risk there. |
+| R4 | **Testing bar** | **Sim tested hard, UI smoke-only.** | Deterministic systems (economy, placement, save round-trip, migrations) get thorough unit tests; UI gets a few smoke/intent tests. Set up in M0. |
+| R5 | **M4→M9 rework** | M4's unlock **triggers are data-driven**, so M9's tech tree reuses them as prerequisites instead of discarding them. | Removes the plan's only obvious throwaway work. |
+| R6 | **AI-assist sizing** | Content/data milestones (M15, parts of M8/M16) sized **down**; design-feel milestones (M2, M14) treated as the real schedule risk regardless of size. | Don't let fast easy milestones breed false confidence about the hard ones. |
+| R7 | **Determinism guard** | A **replay regression test lands in M1** (same seed + intents → identical state hash). | Non-determinism surfaces immediately, not months later in offline/challenges. |
+| R8 | **Tauri timing** | Tauri init **deferred to M18**; code kept web-clean meanwhile. | No months of unused desktop config; web-first per P3. |
+
+### Lean v1.0 scope (R2) — what ships at 1.0 vs. post-launch
+
+| System | In v1.0 (lean) | Deferred to post-launch |
+|---|---|---|
+| **Eras** (M15) | ~3 eras, fully realized | Eras 4–6 + their mechanics |
+| **Threats** (M14) | Peaceful baseline + 2 light threat types | Advanced threats, higher/opt-in difficulties, Damageable destruction |
+| **Engagement** (M16) | Achievements (core) | Challenges, city rating, optimization contracts |
+| **Spatial depth** (M12) | Districts + one overlay | Logistics/roads, nuisance, blueprint mode, extra overlays |
+| **Anti-tedium** (M13) | Happiness | Workforce skill, deep automation |
+| **Content** (M15) | Core building/resource set for ~3 eras | Wonders, decorations, luxury/special resources |
+| **Platform** (M18) | Web build | Tauri desktop |
+
+This keeps v1.0 a *tight, polished, complete-feeling* ~3-era game and converts the roadmap's "safe to cut" list into the **default post-launch backlog**. The full systems are still built to their seams; lean v1.0 ships *less content riding them*, not fewer seams.
+
+---
+
+## Phase & milestone overview
+
+| Phase | Milestones | Outcome | Size |
+|---|---|---|---|
+| **1. Project Foundation** | M0 Toolchain · M1 Engine & Idle Spine | The seams + the smallest idle loop, playable | M + M |
+| **2. Core Gameplay Systems** | M2 The Board · M3 Labor | The full core loop, playable | L + M |
+| **3. City Building** | M4 Optimize & Expand · M5 Idle Identity · M6 MVP Polish | **v0.1 — the validated MVP** ▶ **Checkpoint A** | M + M + M |
+| **4. Economy & Progression** | M7 Chains · M8 Stats Backbone · M9 Tech Tree · M10 Eras | Depth: the game gets *deeper*, not just bigger ▶ **Checkpoint B** | M·M·L·L |
+| **5. Polish & Quality of Life** | M11 Manage Window · M12 Spatial Depth · M13 Anti-Tedium | The full three-window UI + scalable city | L·L·L |
+| **6. Content Expansion** | M14 Resilience/Threats · M15 Content Breadth · M16 Engagement | The full game + rhythm + replayability ▶ **Checkpoint C** | L·L·M |
+| **7. Release Preparation** | M17 Balance · M18 Hardening · M19 Release | **v1.0** ▶ **Checkpoint D** | L·L·M |
+
+---
+
+# Phase 1 — Project Foundation
+
+*Goal: stand up the architecture's load-bearing seams and the smallest possible idle loop. Resist the urge to build features; the payoff of this phase is that everything afterward is additive.*
+
+## M0 — Repository & Toolchain  *(size: M)*
+- **Primary objective:** A builds-and-deploys skeleton with the architecture's guardrails enforced from line one.
+- **Features to implement:** Vite + React + TS scaffold; Tailwind; Zustand; Motion; Vitest; ESLint/Prettier; the **boundary lint rules** (no React import in `engine/`/`systems/`; no `Date.now()`/`Math.random()` in the sim; no store mutation outside intents — TDD §12.5, D7); the folder structure (TDD §4); the **testing policy wired in (R4):** Vitest set up for thorough sim unit tests + a thin UI smoke harness; CI (typecheck + lint + test + build); a **one-command web deploy** so playtest distribution exists before there's anything to test. **Tauri init is deferred to M18 (R8)** — keep all code web-clean (no `window`-coupling) so desktop stays trivial to add.
+- **Dependencies:** none.
+- **Expected deliverables:** empty app boots in a browser; CI green; a deploy URL works; the test harness runs (one sim test + one UI smoke test); the boundary lint rules *demonstrably fail* on a planted violation.
+- **Playtesting goals:** none (no game yet) — but confirm the deploy pipeline end-to-end, because every future playtest depends on it.
+- **Exit criteria:** `build` produces a deployable web bundle; CI enforces typecheck/lint/test; the boundary lint actually rejects a violation (prove the guardrail, don't just configure it).
+- **Risks/challenges:** over-investing in tooling; Tauri setup friction on Windows; the temptation to skip the lint boundaries — they are cheap now and, per the TDD, ruinous to add once code has crossed them.
+
+## M1 — Engine Core & the Idle Spine  *(size: M)* `(= MVP M0)`
+- **Primary objective:** The headless deterministic sim runs the smallest idle loop and persists it.
+- **Features to implement:** 1 tick/sec fixed-`dt` engine (D1); layered state Meta▸World▸City▸Entity as **plain serializable data**; seeded RNG; event bus (synchronous, read-only subscribers — D7); modifier stack (trivial, one source); content registry (TS typed-data, D6); versioned save/load over an **IndexedDB adapter** (P3); **immutable state updates with structural sharing** (D2); manual tap-gather (Wood); buy one auto-producer (auto-placed, *no grid yet*); a stub offline replay.
+- **Dependencies:** M0.
+- **Expected deliverables:** playable build — tap → buy → passive income → survives reload.
+- **Playtesting goals:** validate **A3** (the manual→automated hook lands in ~60s and feels good); confirm saves are reliable.
+- **Exit criteria:** the full sim runs *headless* in a Vitest test (`given state + intents → next state`); a **determinism replay test passes (R7)** — the same seed + intent log produces an identical state hash twice; a save round-trips losslessly; tapping then buying yields passive Wood that persists.
+- **Risks/challenges:** premature engine complexity; getting structural sharing + selector equality (D2) right *now* so the later perf claim holds — establish the pattern here, not at Checkpoint D.
+
+---
+
+# Phase 2 — Core Gameplay Systems
+
+*Goal: assemble the complete core loop. By the end of this phase the game is genuinely playable and the central bet is testable.*
+
+## M2 — The Board: Grid, Placement & Adjacency  *(size: L)* `(= MVP M1)` — **THE DIFFERENTIATOR**
+- **Primary objective:** Make placement meaningful — *where* you put a building changes what it does.
+- **Features to implement:** square grid + **spatial service** (neighbor/radius/region queries — TDD §86); **seeded procedural map generator** (P2) producing terrain (forest cluster, rock node, water edge), with a **pinned seed for playtest builds**; inventory; drag-to-place with **live adjacency preview**; terrain adjacency (Lumber Camp + Forest, orthogonal) implemented **as a modifier source** (proving the stack); building-select panel; place/move/remove with **spatial-only undo** (D5).
+- **Dependencies:** M1 (entities, registry, modifier stack, seeded RNG).
+- **Expected deliverables:** playable build where Lumber Camp output visibly varies by where it's placed.
+- **Playtesting goals:** **A1** (is placement *fun*?), **A4** (is buy→inventory→place understood?), **A7** (is adjacency tuned in the "matters but isn't solved" band?), **A9** (does the generator make good maps?).
+- **Exit criteria:** adjacency *visibly and traceably* changes production through the modifier stack; the generator produces a valid, interesting map from a seed; spatial queries are cached and invalidated on placement (not recomputed every tick).
+- **Risks/challenges:** **this is the central bet** — if placement isn't fun, *stop and iterate here* before building anything else; naive spatial-service recomputation tanking perf.
+
+## M3 — Labor: Citizens & Staffing  *(size: M)* `(= MVP M2)`
+- **Primary objective:** Complete the full GDD loop by adding the *who-works-where* axis and the resource sink.
+- **Features to implement:** aggregate citizen pool; assign/unassign **on the building**; **linear-to-cap staffing** (P1); Food + Housing growth loop with **per-citizen food drain** (idle included); add Farm, House, Quarry, and the Stone resource.
+- **Dependencies:** M2 (buildings to staff), M1 (economy).
+- **Expected deliverables:** playable build with the *complete* loop: gather → buy → place → **staff** → produce → reinvest.
+- **Playtesting goals:** **A5** (is assignment intuitive, not tedious?), **A6** (are 3 resources / 5 buildings interesting, not trivial?).
+- **Exit criteria:** output scales linearly with staffing; population grows/declines on food+housing and is always *recoverable* (no death spiral); the idle-citizen prompt works; the loop completes end-to-end with no dev intervention.
+- **Risks/challenges:** micromanagement creep even at small scale (Risk 5); food/population balance creating unrecoverable spirals — guarantee a housing-derived floor.
+
+---
+
+# Phase 3 — City Building
+
+*Goal: turn the loop into a retention loop, make absence rewarding, and polish to the bar where a real playtest can answer the core question. This phase ends the MVP.*
+
+## M4 — Optimize & Expand: Markets, Land, Unlocks  *(size: M)* `(= MVP M3)`
+- **Primary objective:** The full retention loop — synergy, growth, and the "just one more" pull.
+- **Features to implement:** Market (radius adjacency — the *second* spatial rule); land expansion (the space brake); milestone unlock cadence (Lumber Camp+House+Farm → Quarry @ 3 buildings → Market @ pop 8) with **data-driven unlock triggers (R5)** so M9's tech tree reuses them as prerequisites rather than discarding them; the HUD **"what should I do next?"** bottleneck hint.
+- **Dependencies:** M3.
+- **Expected deliverables:** playable build with buy-more → expand → rearrange → unlock.
+- **Playtesting goals:** success **criteria 2** (voluntary rearranging) and **4** (just-one-more pull); **A2** (calm isn't boring).
+- **Exit criteria:** two adjacency types live; expansion and unlocks function; the loop sustains an unprompted 15-minute session.
+- **Risks/challenges:** a dominant strategy / solved layout emerging (Risk 3) — watch for it in playtest.
+
+## M5 — Idle Identity: Offline & Persistence Hardening  *(size: M)* `(= MVP M4)`
+- **Primary objective:** Make the game rewarding to leave and return to, with bulletproof saves.
+- **Features to implement:** offline catch-up (4h cap, full rate — P4, free via the deterministic sim); "welcome back" summary; autosave hardening (throttled + on close/background); one backup copy; absence-safety baseline.
+- **Dependencies:** M1 (deterministic sim = offline is replay, not new math).
+- **Expected deliverables:** leaving and returning feels like a gift; saves are robust.
+- **Playtesting goals:** **A8** (does offline progression delight rather than confuse?).
+- **Exit criteria:** offline replay is correct and capped; a corrupt save recovers from backup; autosave-on-close works within browser lifecycle constraints.
+- **Risks/challenges:** browser lifecycle save reliability (`visibilitychange`/`beforeunload` quirks) — test on real tab-close, not just dev reload.
+
+## M6 — MVP Polish & Validation (v0.1)  *(size: M)* `(= MVP M5)` ▶ **CHECKPOINT A**
+- **Primary objective:** Meet the MVP's engineering + polish bar and run the real playtest that answers the core question.
+- **Features to implement:** Motion juice (number/meter interpolation, placement feel, ambient city life); first-run teaching for the buy→place split; legibility — tap a building/resource to see *why* a number is what it is (a lite contribution breakdown drawn from the modifier stack).
+- **Dependencies:** M2–M5.
+- **Expected deliverables:** the polished **v0.1** build, distributed by URL to real testers.
+- **Playtesting goals:** **all** MVP success criteria — above all #2 (rearrange) and #3 (the two layers feel like *one* game).
+- **Exit criteria:** the MVP success criteria are met, **or** a clear iterate-vs-pivot decision is made. This is the project's first **go/no-go**.
+- **Risks/challenges:** if criteria 2–3 fail, the thesis is in question — **loop back to M2–M4; do not proceed to Phase 4.**
+
+> ### ▶ Checkpoint A — MVP Validation (mandatory)
+> Before any depth is built: (1) **Decide go/no-go** on the core thesis from real playtest data. (2) **Refactor** any debt accumulated racing to playable. (3) **Confirm the seams held** — is content still data-driven, are new behaviors still additive? (4) **Rebalance** the first-pass tuning numbers against what players actually did. *Building depth on an unvalidated or debt-laden loop is the single biggest way a solo project dies.*
+>
+> *Tester note (R3):* friends-and-family feedback is fine for the loop-mechanics sanity check here, but be skeptical of "I liked it" politeness bias — weight *behavior* (did they voluntarily rearrange? did they return?) over stated approval. The genuinely target-audience validation matters most at Checkpoint C.
+
+---
+
+# Phase 4 — Economy & Progression
+
+*Goal: make the game get **deeper, not just bigger** (Pillar 6). Each milestone here re-opens the optimization space rather than inflating numbers. Ordering note: the **stats backbone precedes eras**, because the era advancement gate, achievements, and rating are all queries over it.*
+
+## M7 — Production Chains  *(size: M)*
+- **Primary objective:** Add qualitative depth — refined resources and multi-input production.
+- **Features to implement:** one or two chains (e.g. Wood→Planks via a Sawmill that wants to sit *next to* its extractor); a multi-input factory; the new resources as data.
+- **Dependencies:** M3 (production), M2 (adjacency).
+- **Expected deliverables:** playable build with a working chain you must physically lay out.
+- **Playtesting goals:** does chain layout add the "re-optimize my city" fun, or does it add tedium (Risk 5) and illegibility (Risk 4)?
+- **Exit criteria:** chains produce correctly; chain placement creates a genuine new spatial decision; all added purely as data + a recipe (no engine edits — first proof of the data test post-MVP).
+- **Risks/challenges:** complexity spike; keeping multi-step flows legible.
+
+## M8 — Statistics & Event Backbone  *(size: M)*
+- **Primary objective:** Build the measurement layer everything downstream queries (GDD §71 — "build this first" within the depth phase).
+- **Features to implement:** event-subscribing aggregator; **persisted aggregates + a transient ring buffer** (D3) — totals, peaks, per-era times, efficiency; query API for graphs, summaries, and condition checks.
+- **Dependencies:** M1 (event bus) — it is a pure read-only subscriber (D7).
+- **Expected deliverables:** the data layer (not yet heavily surfaced) feeding a basic end-of-session summary.
+- **Playtesting goals:** none player-facing yet; validate that aggregates capture what eras/achievements will need.
+- **Exit criteria:** aggregates persist and survive reload; the ring buffer is bounded and *not* saved; queries return correct values under test.
+- **Risks/challenges:** choosing the aggregate set too narrowly (can't recompute later) — enumerate downstream consumers (eras, achievements, rating, challenges) before fixing the set.
+
+## M9 — Technology Tree  *(size: L)*
+- **Primary objective:** A web of prioritization that unlocks *verbs and modifiers* — the progression spine that supersedes the MVP's milestone unlocks.
+- **Features to implement:** Research Points; the tech DAG (data); unlock-nodes and modifier-nodes; a few keystone forks (genuine, mutually-exclusive — guard against GDD F4's "illusory choice"); a minimal tree UI.
+- **Dependencies:** M7 (production yields RP), modifier stack, registry.
+- **Expected deliverables:** playable build where research *reshapes* the economy.
+- **Playtesting goals:** do players feel meaningful build-identity choices? Is the tree legible at a glance?
+- **Exit criteria:** the prereq DAG is enforced; nodes apply effects purely as data + modifiers (no engine edits — the subscriber/data tests hold); forks meaningfully diverge.
+- **Risks/challenges:** scope (a full tree is huge — ship a small branch set first and expand in M15); forks that look different but play the same.
+
+## M10 — Eras & the Advancement Gate  *(size: L)* ▶ **CHECKPOINT B**
+- **Primary objective:** The macro progression — each era introduces a *new lens* that re-opens optimization (Pillar 6, GDD §14).
+- **Features to implement:** era state + the **advancement gate** (a query over the M8 stats); 2–3 eras wired to unlock their era-defining mechanics; the `EraAdvanced` event driving content/UI reveals.
+- **Dependencies:** M8 (gate queries stats), M9 (tech), M7 (chains).
+- **Expected deliverables:** playable build spanning multiple eras, each changing *how* you play.
+- **Playtesting goals:** does advancing an era produce the "my whole layout is now suboptimal — fresh puzzle!" feeling (the main source of long-term hours)?
+- **Exit criteria:** advancement gates on real conditions; each era introduces a *mechanic*, not just bigger numbers; new eras add as data + events.
+- **Risks/challenges:** the gate feeling like a grind (GDD §55); eras that inflate rather than deepen.
+
+> ### ▶ Checkpoint B — Mid-Project Architecture & Balance Review
+> The depth systems are the moment the seams are truly stress-tested. (1) **Audit extensibility:** are M7–M10 genuinely additive, or did something force a core edit? Fix the seam now. (2) **Perf check:** a mid-size city with chains + tech — is the tick still cheap, are selectors still granular? (3) **Rebalance** the multi-era curve. (4) **Re-scope** the remaining phases against real velocity. This is the natural point to cut content if the project is running long.
+
+---
+
+# Phase 5 — Polish & Quality of Life
+
+*Goal: realize the full UI (the dense Manage window is finally justified by economic depth), deepen the spatial puzzle, and add the anti-tedium tooling that lets a city scale without becoming a chore.*
+
+## M11 — The Manage Window & Legibility Suite  *(size: L)*
+- **Primary objective:** Build the deferred dense dashboard — now worthwhile because the economy is deep.
+- **Features to implement:** the full resource ledger (rates, time-to-full/empty); contribution-breakdown popovers; the workforce panel; sort-by-bottleneck / "issues only" filter; stats graphs (from M8's ring buffer); cross-window jump-to-building.
+- **Dependencies:** M8 (stats), M3 (workforce), M7 (chains make the dashboard meaningful).
+- **Expected deliverables:** the **full three-window UI** (Build / Manage / City) realized.
+- **Playtesting goals:** does the densest screen stay *legible* (Risk 4)? Is progressive disclosure doing its job?
+- **Exit criteria:** any number is traceable to its cause; the window passes the GDD's minimalism scorecard (clean default, depth on demand).
+- **Risks/challenges:** this is the highest-risk-for-minimalism screen (GDD §18) — if it feels like a spreadsheet you *must* parse, simplify.
+
+## M12 — Spatial Depth: Districts, Logistics & Overlays  *(size: L)*
+- **Primary objective:** Deepen the board with regional optimization and the overlay analytics that keep it legible.
+- **Features to implement:** districts (region membership via the spatial service); roads/logistics connectivity; nuisance/pollution; overlay heatmaps (adjacency / logistics / happiness); blueprint/planning mode.
+- **Dependencies:** M2 (spatial service), M11 (overlay UI hooks).
+- **Expected deliverables:** a substantially richer spatial puzzle.
+- **Playtesting goals:** depth vs. clutter — do overlays keep richer space legible (Risk 4)?
+- **Exit criteria:** logistics connectivity affects production; overlays render correctly and are the *default-off* way richness is surfaced.
+- **Risks/challenges:** connectivity-graph perf and complexity; clutter creep.
+
+## M13 — Anti-Tedium: Happiness, Workforce Skill & Automation  *(size: L)*
+- **Primary objective:** Add the slow-moving strategic levers *and* the tools that shed micromanagement as the city grows.
+- **Features to implement:** happiness (mild, banded, growth-gating — the GDD F3 rework, *not* a global multiplier); workforce skill (specialization + experience, **attached to workers so relocation never loses skill** — F1); automation & bulk tools (auto-staff, district copy/stamp) gated as *progression rewards* (Risk 5).
+- **Dependencies:** M3 (citizens), M10 (eras gate these mechanics).
+- **Expected deliverables:** large cities stay manageable; population gains real depth.
+- **Playtesting goals:** does automation *shed* micromanagement exactly as the city scales (Risk 5)? Is happiness legible and not a balance landmine (F3)?
+- **Exit criteria:** skill survives relocation (verified); automation measurably reduces clicks at scale; happiness's effect is traceable and bounded.
+- **Risks/challenges:** happiness balance; over-automation quietly removing player agency.
+
+---
+
+# Phase 6 — Content Expansion
+
+*Goal: add the tension-and-release rhythm, fill out a full-length playthrough's content, and layer in long-term engagement. Threats come **after** the calm loop is proven, by design.*
+
+## M14 — Resilience: The Threat System ("Weather, Not War")  *(size: L)* ▶ **CHECKPOINT C**
+- **Primary objective:** Add the rhythm of telegraphed, recoverable, absence-safe challenge — and validate it doesn't break the calm.
+- **Features to implement:** the threat framework as the **first concrete GlobalSystem** (onTick / subscribes / pushesModifiers / emits); 2–3 threats as data + modifiers; the Damageable component (for opt-in higher difficulty); a **peaceful/relaxed difficulty shipped from day one** of this milestone.
+- **Dependencies:** the GlobalSystem interface, modifier stack, clock, spatial service (all already built as seams).
+- **Expected deliverables:** occasional threats that test the city using systems the player already built.
+- **Playtesting goals:** **Risk 2b** — does it add excitement *without* breaking calm? **Test with cozy-audience players specifically**, and treat any "I felt punished / ambushed / anxious" as a **P0 bug**, not a tuning note.
+- **Exit criteria:** every threat passes the Charter (telegraphed, recoverable, absence-safe, solvable with built systems); peaceful mode genuinely has no scary threats; absence-safety verified across offline catch-up.
+- **Risks/challenges:** **the design knife-edge** — too weak (boring, Risk 2) vs. too punishing (chases off the *primary* audience, Risk 2b). Budget heavy, targeted playtesting here.
+
+> ### ▶ Checkpoint C — "Is it still cozy?" Review
+> Threats are the most likely thing to betray the core fantasy. Run a dedicated **primary-audience (Cozy Optimizer) playtest** focused on *feel*: is the baseline still calm, are crises a satisfying punctuation or a stressor? Re-confirm peaceful mode is a true floor. If the cozy audience reports anxiety, fix or dial back before adding more content.
+>
+> **⚠ Feasibility risk (R3): friends & family cannot validate this.** This checkpoint requires *cozy-audience* testers, and the chosen tester source is biased and largely non-target. Two mitigations, in order of preference: (a) for this gate specifically, recruit a handful of genuine cozy/idle players from genre communities (itch.io, relevant Discords/subreddits) — even 3–5 is far better than zero; or (b) lean on lightweight telemetry (session length, where players quit after a threat) by pulling a minimal analytics hook forward from M18. **Do not treat friends-and-family approval as having cleared this gate** — it's the plan's biggest validation blind spot, and threats are precisely where the primary audience is won or lost (Risk 2b).
+
+## M15 — Content Breadth: Buildings, Resources, Eras, Wonders  *(size: L)*
+- **Primary objective:** Fill out the content for a full, complete-length playthrough.
+- **Features to implement:** the remaining eras + their mechanics; the full building catalog; luxury/special resources; wonders; decorations.
+- **Dependencies:** all systems — this milestone is the ultimate test that content rides the seams as *data*.
+- **Expected deliverables:** a complete-length playthrough from Primitive Settlement to the end-game.
+- **Playtesting goals:** pacing across a *full* game (does it stay fresh — GDD §58?); does depth-not-inflation hold across the whole curve?
+- **Exit criteria:** a full playthrough is completable; **content was added as data only**, with zero engine edits (the definitive extensibility proof).
+- **Risks/challenges:** balance across the whole curve; content is the long tail — timebox and use AI assistance heavily for data authoring.
+
+## M16 — Engagement Layer: Achievements, Goals, Rating & Challenges  *(size: M)*
+- **Primary objective:** Long-term engagement and replayability — "pull, not pressure" (GDD §70).
+- **Features to implement:** achievements (pure subscribers over stats); optimization goals + city rating; challenge run-modifiers (seeded, reproducible); prestige-readiness hooks (reserved slots wired, *not* the prestige feature itself).
+- **Dependencies:** M8 (stats — all of these are queries over it).
+- **Expected deliverables:** meta-goals and replay variety.
+- **Playtesting goals:** do goals motivate without nagging? Is there real replay appeal?
+- **Exit criteria:** every item is a pure query/subscriber (no core edits); challenges reproduce exactly from a seed (validates determinism end-to-end).
+- **Risks/challenges:** dark-pattern drift (hold the line on pull-not-pressure); achievement bloat.
+
+---
+
+# Phase 7 — Release Preparation
+
+*Goal: take a feature-complete game to a shippable, robust, well-balanced v1.0. No new systems — only tuning, hardening, and shipping.*
+
+## M17 — Balance, Pacing & Economy Tuning Pass  *(size: L)*
+- **Primary objective:** Tune the *whole game* against the GDD's pacing targets.
+- **Features to implement:** tuning data only (rates, costs, curves); difficulty options; pacing to targets; resolving any dominant strategies (Risk 3).
+- **Dependencies:** M15 (all content present).
+- **Expected deliverables:** a balanced full game across all eras and difficulties.
+- **Playtesting goals:** full-playthrough balance; confirm the **binding constraint actually shifts** over time (the anti-solved-script doctrine).
+- **Exit criteria:** no dominant strategy survives testing; pacing hits the GDD targets; the difficulty range works from peaceful to challenging.
+- **Risks/challenges:** balance is iterative and never truly "done" — **timebox it** and lean on the M8 stats + seeded challenge runs to measure objectively rather than by feel alone.
+
+## M18 — Performance, Save Migration & Platform Hardening  *(size: L)*
+- **Primary objective:** Production-grade robustness.
+- **Features to implement:** performance pass (large-city stress test; audit selector granularity and structural sharing — D2); the **save migration chain + fixture saves** (load saves from earlier versions); rolling backups; the **Tauri desktop build** (built now, for release); accessibility + responsive pass; error handling and lightweight diagnostics.
+- **Dependencies:** everything.
+- **Expected deliverables:** a performant, migratable game shipping on **web + desktop**.
+- **Playtesting goals:** performance on low-end hardware; save compatibility across versions.
+- **Exit criteria:** the large-city FPS target is met; old saves migrate cleanly (regression-tested with fixtures); the desktop build packages and runs.
+- **Risks/challenges:** late performance surprises (mitigated by the early structural-sharing discipline); Tauri per-OS packaging friction — the reason it's a dedicated late milestone, not a M0 afterthought.
+
+## M19 — Release: v1.0  *(size: M)* ▶ **CHECKPOINT D**
+- **Primary objective:** Ship.
+- **Features to implement:** onboarding/tutorial polish; settings; web + desktop deploy; store/itch.io page; marketing assets (screenshots, trailer); final QA sweep; credits.
+- **Dependencies:** M17, M18.
+- **Expected deliverables:** the public **v1.0** release.
+- **Playtesting goals:** a final **blind playtest** — brand-new players, zero guidance.
+- **Exit criteria:** blind testers complete onboarding and reach mid-game unaided; no open P0/P1 bugs; the release checklist is complete.
+- **Risks/challenges:** finish-line scope creep ("just one more feature") — **Checkpoint D is a hard feature freeze.**
+
+> ### ▶ Checkpoint D — Pre-Release Freeze
+> Feature freeze. Only bug-fixes and balance hotfixes from here. Final review: legal/licensing for assets, save-format frozen and documented, rollback plan for a bad release, and a post-launch triage plan.
+
+---
+
+# Critical Path, Cut List & Foundations
+
+## The critical path
+The non-negotiable spine that every other milestone depends on:
+
+```
+M0 Toolchain ─► M1 Engine/Idle Spine ─► M2 The Board (placement) ─► M3 Labor ─► M4 Optimize/Expand ─► M6 Validation
+   (seams)         (the sim + saves)        ★ THE BET ★              (loop)      (retention loop)     (go/no-go)
+```
+
+Everything after M6 hangs off a *validated* loop. The single most critical node is **M2** — if placement isn't fun, no amount of depth, content, or polish saves the project, so it's deliberately reached early and gated by Checkpoint A. Within the path, **M1's seams** are critical because they're the foundation every later system plugs into; a defect here (e.g. a non-deterministic sim) propagates to offline, tests, and challenges.
+
+## Features that can safely be postponed if you fall behind
+**With lean v1.0 (R2) as the plan of record, most of these are already the post-launch backlog** — see the lean-v1.0 scope table above. The list below is the *further* cut order if you fall behind even the lean target. Ordered from most to least expendable:
+- **Wonders, decorations, and the last era or two** (M15) — content is the long tail; ship fewer and add post-1.0.
+- **Challenges and the rating system** (M16) — replayability extras; achievements alone cover engagement.
+- **Districts / logistics / blueprint mode** (M12) — spatial *depth* atop a spatial layer that already works; ship one overlay and the rest later.
+- **Workforce skill and deep automation** (M13) — keep happiness (it gates growth), defer skill/automation if the city isn't yet big enough to need them.
+- **Advanced threats & higher difficulties** (M14) — keep the framework + peaceful baseline; defer the scarier content. (See the nuance under "never postpone.")
+- **The Tauri desktop build** (M18) — web-first ships fine alone; desktop is an additive distribution channel.
+- **Tech-tree breadth** — ship a small branch set (M9) and expand later.
+
+## Features that must NEVER be postponed (foundational)
+These are ruinous to retrofit — the TDD's whole "build the seams now" thesis. Cutting any of these to "save time early" costs far more time later:
+- **The deterministic, headless sim + 1/sec fixed-`dt` tick** (M1, D1) — offline, tests, and challenges all depend on it.
+- **Layered, versioned saves with reserved slots** (M1, D-layered) — save-format rigidity forces rewrites; versioning from day one is nearly free.
+- **The event bus + modifier stack + content registry + spatial/clock services** (M1, M2) — the four mechanisms that make every later feature additive.
+- **The boundary lint rules** (M0) — the only thing that *keeps* the architecture intact under solo-dev deadline pressure.
+- **The placement/adjacency differentiator** (M2) — it *is* the game; a version without it is a different, weaker product.
+- **Reliable save/load and a basic backup** (M1/M5) — you cannot playtest retention, or keep testers, without it.
+
+## Recommended review/refactor/rebalance checkpoints
+Four mandatory stops, each placed where risk concentrates:
+- **Checkpoint A — after M6 (MVP):** go/no-go on the thesis; refactor debt; rebalance first-pass numbers. *The most important checkpoint — don't build depth on an unvalidated loop.*
+- **Checkpoint B — after M10 (depth):** extensibility audit (did anything force a core edit?); mid-size perf check; multi-era rebalance; re-scope remaining phases against real velocity.
+- **Checkpoint C — after M14 (threats):** dedicated cozy-audience "is it still calm?" playtest; the highest-risk *design* moment.
+- **Checkpoint D — before M19 (release):** feature freeze; final QA, legal, and launch-readiness review.
+
+---
+
+## Why this order — the reasoning in one place
+
+- **Seams before features (M0–M1):** the architecture's value is that features become additive; that only pays off if the seams exist *first*. Laying them costs days; retrofitting them costs the project.
+- **Differentiator before depth (M2 before everything):** the riskiest assumption is tested earliest and cheapest. A solo dev cannot afford to discover at month six that the core isn't fun.
+- **Full loop before retention before polish (M3→M4→M5→M6):** each is a vertical slice that leaves the game playable and shippable-as-a-prototype, so you always have something to test and morale stays high.
+- **Stats before the things that query stats (M8 before M10/M16):** eras, achievements, and rating are all queries over the stat backbone; building it first makes them additions, not retrofits.
+- **Dense UI after depth justifies it (M11 after M7–M10):** the Manage window is the GDD's highest minimalism risk; building it before the economy is deep would mean designing a dashboard for data that doesn't exist yet.
+- **Threats after the calm loop is proven (M14, post-MVP):** the "weather, not war" rhythm only makes sense layered on a calm baseline that players already enjoy — and it's the most likely feature to betray the core audience, so it's gated by its own checkpoint.
+- **Balance, perf, and migration last (M17–M18):** these need the *whole* game present to do meaningfully, and doing them early would mean redoing them as content lands.
+
+This roadmap is intentionally **front-light and back-loaded with content**: a small, sharp, validated core reached fast, then breadth and depth poured onto a foundation proven not to need rework. That shape is what makes an ambitious two-systems-in-one game tractable for a solo developer with AI assistance.
