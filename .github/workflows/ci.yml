@@ -15,7 +15,9 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          # Node 22 (satisfies jsdom@29's engines: ^22.13.0). Pinning to major 20
+          # risked resolving a minor below its ^20.19.0 floor.
+          node-version: 22
           cache: npm # cache ~/.npm keyed on package-lock.json
 
       - name: Install dependencies
