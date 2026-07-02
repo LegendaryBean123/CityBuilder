@@ -24,6 +24,9 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      - name: Format check (Prettier)
+        run: npm run format:check
+
       - name: Lint (incl. architecture boundary rules)
         run: npm run lint
 

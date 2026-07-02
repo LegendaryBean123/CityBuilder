@@ -27,7 +27,8 @@ npm run dev        # start the dev server (http://localhost:5173)
 | `npm run test:watch` | Run Vitest in watch mode |
 | `npm run typecheck` | Typecheck without emitting (`tsc --noEmit`) |
 | `npm run lint` | Lint with ESLint (incl. architecture boundary rules) |
-| `npm run format` | Format with Prettier |
+| `npm run format` | Format with Prettier (writes changes) |
+| `npm run format:check` | Check formatting without writing (used in CI) |
 | `npm run deploy` | Deploy to GitHub Pages (triggers the Deploy workflow) |
 
 ## Project structure
@@ -47,18 +48,18 @@ npm run dev        # start the dev server (http://localhost:5173)
 ├── src/                # layered architecture (see docs/TDD.md); each folder has a README
 │   ├── engine/         #   generic deterministic sim substrate (no game rules)
 │   ├── systems/        #   the game: economy, production, placement, citizens, …
-│   ├── state/          #   Zustand stores, selectors, intents (the React↔sim bridge)
+│   ├── state/          #   the React↔sim bridge
+│   │   └── stores/     #     Zustand stores (selectors/, intents/ land in M1)
 │   ├── content/        #   typed-data definitions (buildings, resources, …)
 │   ├── persistence/    #   save/load, versioning, migrations, storage adapter
 │   ├── ui/             #   dumb presentational components
-│   ├── app/            #   window roots wiring selectors → components → intents
+│   │   └── components/ #     reusable presentational pieces
+│   ├── app/            #   window roots wiring selectors → components → intents (App.tsx)
 │   ├── types/          #   shared contracts (interfaces, type aliases)
 │   ├── utils/          #   pure helpers
-│   ├── components/     #   legacy scaffold example (folds into ui/ during M1)
 │   ├── styles/         #   global styles (Tailwind entry)
-│   ├── App.tsx         #   root component
-│   └── main.tsx        #   app entry
-└── <config>            # vite, tsconfig, tailwind, postcss, eslint, prettier
+│   └── main.tsx        #   app entry (mounts app/App.tsx)
+└── <config>            # vite, tsconfig, tailwind, postcss, eslint, prettier, vitest.setup
 ```
 
 > The layered folders above are the architecture's **seams** (TDD §88): the boundary
@@ -70,6 +71,13 @@ npm run dev        # start the dev server (http://localhost:5173)
 
 The production web bundle is published to **GitHub Pages** by
 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
+
+**Live URL:** https://legendarybean123.github.io/CityBuilder/
+
+> ⚠️ **Verification status:** the deploy workflow is configured and the bundle builds
+> cleanly, but the live URL above has **not yet been confirmed loading in a browser**.
+> Confirming it requires repository-owner GitHub access (enabling Pages + watching the
+> first run) — see the checklist below. Update this note to "✅ verified <date>" once done.
 
 **One-time setup (per repository):**
 
@@ -95,7 +103,8 @@ Two mechanisms keep the codebase honest under solo-dev pressure; both run in CI:
   `Math.random()`; and `.setState()` (direct store mutation) is forbidden outside
   `state/`. These encode CLAUDE.md's "hard rules".
 - **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) — runs typecheck,
-  lint, tests, and build on every push and pull request; any failure fails the build.
+  format check (Prettier), lint, tests, and build on every push and pull request;
+  any failure fails the build.
 
 ## Documentation
 

@@ -1,5 +1,5 @@
-import { useCounterStore } from '../state/useCounterStore'
-import { formatNumber } from '../utils/format'
+import { useCounterStore } from '../../state/stores/useCounterStore'
+import { formatNumber } from '../../utils/format'
 
 /**
  * Wiring smoke-test component: confirms React + Tailwind + Zustand + a util all work together.

@@ -67,6 +67,17 @@ export default tseslint.config(
   // Direct `store.setState(...)` is only allowed inside state/ (where intents live).
   // Uses no-restricted-properties (the lightest rule) so it composes with the
   // sim's no-restricted-syntax block above without overriding it.
+  //
+  // KNOWN LIMITATION (reviewed M0, kept intentionally): this matches ANY member
+  // named `setState` by name — it has no idea whether the object is actually a
+  // Zustand store. Two theoretical false positives:
+  //   1. React class components' `this.setState` — we use only function components,
+  //      so this never occurs.
+  //   2. Any third-party object that happens to expose a `.setState` method.
+  // Neither exists in the codebase today, so refining it now would be speculative
+  // (violates CLAUDE.md "no speculative abstraction"). If a real false positive
+  // appears, tighten to the store pattern (e.g. a no-restricted-syntax selector on
+  // `use*Store.setState`) or add a scoped eslint-disable with a reason at that line.
   {
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/state/**'],

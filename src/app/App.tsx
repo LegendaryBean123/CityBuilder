@@ -1,4 +1,4 @@
-import { ExampleCard } from './components/ExampleCard'
+import { ExampleCard } from '../ui/components/ExampleCard'
 
 export default function App() {
   return (

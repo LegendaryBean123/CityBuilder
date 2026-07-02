@@ -9,8 +9,9 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   test: {
-    // Pure logic tests run in Node — no DOM libs needed yet.
-    environment: 'node',
+    // jsdom gives component tests a simulated DOM; pure-logic tests run fine in it too.
+    environment: 'jsdom',
+    setupFiles: ['./vitest.setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
   },
 })
