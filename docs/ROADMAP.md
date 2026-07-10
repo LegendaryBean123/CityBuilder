@@ -88,6 +88,8 @@ This keeps v1.0 a *tight, polished, complete-feeling* ~3-era game and converts t
 - **Exit criteria:** the full sim runs *headless* in a Vitest test (`given state + intents → next state`); a **determinism replay test passes (R7)** — the same seed + intent log produces an identical state hash twice; a save round-trips losslessly; tapping then buying yields passive Wood that persists.
 - **Risks/challenges:** premature engine complexity; getting structural sharing + selector equality (D2) right *now* so the later perf claim holds — establish the pattern here, not at Checkpoint D.
 
+> **M1 note — modifier stack "trivial, one source":** the modifier stack is fully implemented and unit-tested in M1, and every production rate already flows through it (`applyModifiers(base, [])`). It intentionally registers **no live modifier source yet** — the first real gameplay source is **forest adjacency in M2**, with staffing following in M2–M3. Adding a placeholder source in M1 would be speculative (CLAUDE.md: "no speculative abstraction"); the seam is proven by test, and features slot in later as new sources, not formula edits.
+
 ---
 
 # Phase 2 — Core Gameplay Systems
