@@ -9,8 +9,12 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   test: {
-    // Pure logic tests run in Node — no DOM libs needed yet.
+    // Default to Node: the sim/systems tests are headless and must stay fast (R4).
+    // UI smoke tests opt into jsdom per-file with a `// @vitest-environment jsdom`
+    // docblock, so DOM setup never taxes the deterministic sim suite.
     environment: 'node',
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    // Registers jest-dom matchers and React unmount-between-tests cleanup.
+    setupFiles: ['./src/test/setup.ts'],
   },
 })
