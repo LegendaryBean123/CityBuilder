@@ -22,7 +22,10 @@ function openDb(): Promise<IDBDatabase> {
   })
 }
 
-function runRequest<T>(makeRequest: (store: IDBObjectStore) => IDBRequest<T>, mode: IDBTransactionMode): Promise<T> {
+function runRequest<T>(
+  makeRequest: (store: IDBObjectStore) => IDBRequest<T>,
+  mode: IDBTransactionMode,
+): Promise<T> {
   return openDb().then(
     (db) =>
       new Promise<T>((resolve, reject) => {

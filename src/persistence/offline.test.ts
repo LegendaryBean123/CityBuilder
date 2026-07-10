@@ -11,7 +11,12 @@ const steps = createTickSteps(registry)
 /** A state with exactly one Lumber Camp (1 Wood/s) and 0 wood. */
 function stateWithOneCamp(): GameState {
   let s = createInitialState(registry, 1)
-  s = simulate(s, Array.from({ length: 25 }, () => ({ type: 'tap' as const })), 0, steps).state
+  s = simulate(
+    s,
+    Array.from({ length: 25 }, () => ({ type: 'tap' as const })),
+    0,
+    steps,
+  ).state
   s = simulate(s, [{ type: 'buyBuilding', defId: LUMBER_CAMP }], 0, steps).state
   return s // wood back to 0 after the purchase
 }
@@ -44,8 +49,6 @@ describe('offline replay (§7.4)', () => {
     let live = start
     for (let i = 0; i < 30; i++) live = simulate(live, [], 1, steps).state
 
-    expect(offline.world.city.resources[WOOD].amount).toBe(
-      live.world.city.resources[WOOD].amount,
-    )
+    expect(offline.world.city.resources[WOOD].amount).toBe(live.world.city.resources[WOOD].amount)
   })
 })

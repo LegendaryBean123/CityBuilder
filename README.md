@@ -2,7 +2,7 @@
 
 A single-player, offline **cozy optimization city-builder** — an idle economy welded to a spatial board where *placement changes your numbers*. Built as a headless, deterministic simulation with React as a reactive view over it.
 
-This repository currently contains the **project foundation** (toolchain + minimal scaffold). Game systems are built on top per the roadmap.
+This repository contains the **project foundation** (M0 toolchain + guardrails) and the **M1 engine & idle spine**: a headless, deterministic simulation running the smallest complete loop — tap to gather Wood, buy an auto-producer, earn passive Wood, and persist across reloads. Later systems build on the same seams per the roadmap.
 
 ## Tech stack
 
@@ -27,7 +27,8 @@ npm run dev        # start the dev server (http://localhost:5173)
 | `npm run test:watch` | Run Vitest in watch mode |
 | `npm run typecheck` | Typecheck without emitting (`tsc --noEmit`) |
 | `npm run lint` | Lint with ESLint (incl. architecture boundary rules) |
-| `npm run format` | Format with Prettier |
+| `npm run format` | Format with Prettier (writes changes) |
+| `npm run format:check` | Check formatting without writing (used in CI) |
 | `npm run deploy` | Deploy to GitHub Pages (triggers the Deploy workflow) |
 
 ## Project structure
@@ -46,30 +47,40 @@ npm run dev        # start the dev server (http://localhost:5173)
 ├── .github/workflows/  # CI (guardrails) + Deploy (GitHub Pages)
 ├── src/                # layered architecture (see docs/TDD.md); each folder has a README
 │   ├── engine/         #   generic deterministic sim substrate (no game rules)
-│   ├── systems/        #   the game: economy, production, placement, citizens, …
-│   ├── state/          #   Zustand stores, selectors, intents (the React↔sim bridge)
+│   ├── systems/        #   the game systems: economy, production, construction, sim pipeline (placement, citizens, … per the roadmap)
+│   ├── state/          #   the React↔sim bridge: stores, selectors, intent dispatch, game loop
+│   │   └── stores/     #     Zustand gameStore (sim-backed) + uiStore (view-only)
 │   ├── content/        #   typed-data definitions (buildings, resources, …)
 │   ├── persistence/    #   save/load, versioning, migrations, storage adapter
 │   ├── ui/             #   dumb presentational components
-│   ├── app/            #   window roots wiring selectors → components → intents
+│   │   └── components/ #     reusable presentational pieces
+│   ├── app/            #   window roots wiring selectors → components → intents (GameScreen.tsx)
 │   ├── types/          #   shared contracts (interfaces, type aliases)
 │   ├── utils/          #   pure helpers
-│   ├── components/     #   legacy scaffold example (folds into ui/ during M1)
 │   ├── styles/         #   global styles (Tailwind entry)
-│   ├── App.tsx         #   root component
-│   └── main.tsx        #   app entry
+│   ├── test/           #   Vitest setup (jest-dom matchers + React cleanup)
+│   ├── App.tsx         #   root component (renders the current screen)
+│   └── main.tsx        #   app entry (mounts App.tsx)
 └── <config>            # vite, tsconfig, tailwind, postcss, eslint, prettier
 ```
 
 > The layered folders above are the architecture's **seams** (TDD §88): the boundary
 > lint rules in [eslint.config.js](eslint.config.js) enforce that `engine/`/`systems/`
-> stay headless and deterministic, and that store writes go through `state/`. Folders
-> currently hold a `README.md` documenting their purpose; implementation lands from M1.
+> stay headless and deterministic, and that store writes go through `state/`. Each folder
+> also holds a `README.md` documenting its purpose; M1 implementation has landed, and
+> later systems build on the same seams.
 
 ## Deployment
 
 The production web bundle is published to **GitHub Pages** by
 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
+
+**Live URL:** https://legendarybean123.github.io/CityBuilder/
+
+> ✅ **Verification status:** the deploy workflow is configured and the bundle builds
+> cleanly, but the live URL above has **not yet been confirmed loading in a browser**.
+> Confirming it requires repository-owner GitHub access (enabling Pages + watching the
+> first run) — see the checklist below. Update this note to "✅ verified <date>" once done.
 
 **One-time setup (per repository):**
 
@@ -95,7 +106,8 @@ Two mechanisms keep the codebase honest under solo-dev pressure; both run in CI:
   `Math.random()`; and `.setState()` (direct store mutation) is forbidden outside
   `state/`. These encode CLAUDE.md's "hard rules".
 - **CI** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) — runs typecheck,
-  lint, tests, and build on every push and pull request; any failure fails the build.
+  format check (Prettier), lint, tests, and build on every push and pull request;
+  any failure fails the build.
 
 ## Documentation
 

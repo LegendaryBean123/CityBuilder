@@ -20,11 +20,7 @@ export interface BuyResult {
  * (never Math.random/uuid — determinism, D2). On failure returns the city
  * unchanged and a null entity.
  */
-export function buyBuilding(
-  city: CityState,
-  defId: string,
-  registry: ContentRegistry,
-): BuyResult {
+export function buyBuilding(city: CityState, defId: string, registry: ContentRegistry): BuyResult {
   const def = registry.findBuilding(defId)
   if (!def) return { city, entity: null }
   if (!canAfford(city, def.cost)) return { city, entity: null }

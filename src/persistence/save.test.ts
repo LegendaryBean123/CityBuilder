@@ -14,7 +14,12 @@ const steps = createTickSteps(registry)
 /** A non-trivial state: some wood, one camp, a few ticks in. */
 function playedState(): GameState {
   let s = createInitialState(registry, 77)
-  s = simulate(s, Array.from({ length: 25 }, () => ({ type: 'tap' as const })), 0, steps).state
+  s = simulate(
+    s,
+    Array.from({ length: 25 }, () => ({ type: 'tap' as const })),
+    0,
+    steps,
+  ).state
   s = simulate(s, [{ type: 'buyBuilding', defId: LUMBER_CAMP }], 0, steps).state
   for (let i = 0; i < 5; i++) s = simulate(s, [], 1, steps).state
   return s
@@ -63,7 +68,9 @@ describe('save safety', () => {
 describe('tolerant loading (§8.3)', () => {
   it('defaults missing fields instead of failing', () => {
     // A partial/older save missing tick and resources entirely.
-    const partial = { world: { city: { entities: [], nextEntityId: 1, rng: { seed: 5, cursor: 0 } } } }
+    const partial = {
+      world: { city: { entities: [], nextEntityId: 1, rng: { seed: 5, cursor: 0 } } },
+    }
     const hydrated = hydrateState(partial, registry, 0)
     expect(hydrated.tick).toBe(0)
     expect(hydrated.world.city.resources[WOOD]).toEqual({ amount: 0, cap: 1000 }) // defaulted from catalog

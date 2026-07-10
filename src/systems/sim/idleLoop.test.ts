@@ -23,7 +23,12 @@ describe('idle spine: tap → buy → passive income → reload → continue', (
 
     // 1. Gather manually until we can afford the producer.
     let s = createInitialState(registry, 2024)
-    s = simulate(s, Array.from({ length: 25 }, () => ({ type: 'tap' as const })), 0, steps).state
+    s = simulate(
+      s,
+      Array.from({ length: 25 }, () => ({ type: 'tap' as const })),
+      0,
+      steps,
+    ).state
     expect(woodOf(s)).toBe(25)
 
     // 2. Buy the auto-producer.

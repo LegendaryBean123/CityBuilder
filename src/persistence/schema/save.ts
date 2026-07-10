@@ -39,7 +39,11 @@ export function serialize(state: GameState, savedAt: number): string {
  * the registry is used to default any resource rows missing from an older save,
  * so adding a resource later doesn't orphan old cities.
  */
-export function deserialize(raw: string, registry: ContentRegistry, fallbackSeed: number): SaveFile {
+export function deserialize(
+  raw: string,
+  registry: ContentRegistry,
+  fallbackSeed: number,
+): SaveFile {
   const parsed = JSON.parse(raw) as { version?: number; savedAt?: number; state?: unknown }
 
   let version = typeof parsed.version === 'number' ? parsed.version : 0

@@ -57,7 +57,8 @@ export function GameScreen() {
       {welcomeBack && (welcomeBack.gained[WOOD] ?? 0) > 0 && (
         <div className="flex items-center justify-between rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-300 ring-1 ring-emerald-500/30">
           <span>
-            Welcome back! +{formatNumber(Math.floor(welcomeBack.gained[WOOD] ?? 0))} Wood while away.
+            Welcome back! +{formatNumber(Math.floor(welcomeBack.gained[WOOD] ?? 0))} Wood while
+            away.
           </span>
           <button
             type="button"

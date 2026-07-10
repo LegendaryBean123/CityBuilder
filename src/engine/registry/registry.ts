@@ -7,11 +7,7 @@
 // referencing a resource that doesn't exist is a data bug, and types alone can't
 // catch a bad string ID.
 
-import type {
-  BuildingDef,
-  ContentCatalog,
-  ResourceDef,
-} from '../../types/content'
+import type { BuildingDef, ContentCatalog, ResourceDef } from '../../types/content'
 
 export interface ContentRegistry {
   getResource(id: string): ResourceDef
