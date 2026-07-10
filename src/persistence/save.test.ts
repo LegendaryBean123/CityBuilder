@@ -1,0 +1,78 @@
+import { describe, it, expect } from 'vitest'
+import { loadGame, saveGame } from './save'
+import { serialize, deserialize, hydrateState } from './schema/save'
+import { createMemoryAdapter } from './storage/memoryAdapter'
+import { createInitialState, createTickSteps } from '../systems/sim/pipeline'
+import { simulate } from '../engine/simulate'
+import { buildRegistry, LUMBER_CAMP, WOOD } from '../content'
+import { hashValue } from '../utils/hash'
+import type { GameState } from '../types/state'
+
+const registry = buildRegistry()
+const steps = createTickSteps(registry)
+
+/** A non-trivial state: some wood, one camp, a few ticks in. */
+function playedState(): GameState {
+  let s = createInitialState(registry, 77)
+  s = simulate(
+    s,
+    Array.from({ length: 25 }, () => ({ type: 'tap' as const })),
+    0,
+    steps,
+  ).state
+  s = simulate(s, [{ type: 'buyBuilding', defId: LUMBER_CAMP }], 0, steps).state
+  for (let i = 0; i < 5; i++) s = simulate(s, [], 1, steps).state
+  return s
+}
+
+describe('save round-trip (lossless)', () => {
+  it('serialize → deserialize preserves the state exactly', () => {
+    const state = playedState()
+    const restored = deserialize(serialize(state, 1000), registry, 0).state
+    expect(hashValue(restored)).toBe(hashValue(state))
+  })
+
+  it('saveGame → loadGame preserves progress with no data loss', async () => {
+    const adapter = createMemoryAdapter()
+    const state = playedState()
+    await saveGame(adapter, state, 1000)
+
+    const loaded = await loadGame(adapter, registry, 0)
+    expect(loaded).not.toBeNull()
+    expect(hashValue(loaded!.state)).toBe(hashValue(state))
+    expect(loaded!.state.world.city.resources[WOOD].amount).toBe(5)
+    expect(loaded!.state.world.city.entities).toHaveLength(1)
+  })
+
+  it('returns null when there is no save', async () => {
+    expect(await loadGame(createMemoryAdapter(), registry, 0)).toBeNull()
+  })
+})
+
+describe('save safety', () => {
+  it('recovers from the backup when the main slot is corrupt', async () => {
+    const adapter = createMemoryAdapter()
+    const good = playedState() // 1 camp, 5 wood
+    await saveGame(adapter, good, 1000) // main = good
+    await saveGame(adapter, createInitialState(registry, 77), 2000) // main = fresh; good rotated to backup
+    await adapter.write('save', '{ this is not valid json') // corrupt the main slot
+
+    const loaded = await loadGame(adapter, registry, 0)
+    expect(loaded).not.toBeNull()
+    // Corrupt main is skipped; the backup (the previous good save) is recovered.
+    expect(hashValue(loaded!.state)).toBe(hashValue(good))
+    expect(loaded!.state.world.city.entities).toHaveLength(1)
+  })
+})
+
+describe('tolerant loading (§8.3)', () => {
+  it('defaults missing fields instead of failing', () => {
+    // A partial/older save missing tick and resources entirely.
+    const partial = {
+      world: { city: { entities: [], nextEntityId: 1, rng: { seed: 5, cursor: 0 } } },
+    }
+    const hydrated = hydrateState(partial, registry, 0)
+    expect(hydrated.tick).toBe(0)
+    expect(hydrated.world.city.resources[WOOD]).toEqual({ amount: 0, cap: 1000 }) // defaulted from catalog
+  })
+})

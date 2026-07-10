@@ -6,7 +6,7 @@
 
 **Document status:** Living document — first architecture pass.
 **Companion document:** [GDD.md](GDD.md) (game design). Where the GDD already commits to architecture (Part 10, §79–§88), this TDD **adopts and extends** those commitments onto the concrete stack rather than re-deciding them.
-**Last updated:** 2026-06-28
+**Last updated:** 2026-07-10
 
 **Technology stack (fixed):** React · TypeScript · Vite · Tailwind CSS · Zustand · Motion · Tauri · Git · Vitest. Single-player, no backend, local data only.
 
@@ -26,7 +26,7 @@ When this document and the GDD disagree on a *technical* matter, this document w
 
 ## Resolved technical decisions (review pass 1)
 
-These seven decisions close ambiguities surfaced in architectural review. They are binding; the sections below reflect them.
+These decisions close ambiguities surfaced in architectural review. They are binding; the sections below reflect them. (D1–D7 came from review pass 1; **D8–D9 were resolved during M1 implementation** — the first code to exercise the seams.)
 
 | # | Decision | Resolution | Where it lands |
 |---|---|---|---|
@@ -37,6 +37,8 @@ These seven decisions close ambiguities surfaced in architectural review. They a
 | D5 | **Undo/redo scope** | **Spatial actions only** (place/move/remove revert the entity). The economy keeps ticking; no full state-snapshot time-travel. | §5.6, §9.3 |
 | D6 | **Content format** | **TypeScript typed-data modules** for MVP (compile-time validation + AI ergonomics), authored in a JSON-serializable shape so a runtime JSON loader can replace it when the mod seam lands. | §4, §6 |
 | D7 | **Event-bus semantics** | **Synchronous, within-tick, read-only.** Subscribers may not emit further events or mutate state (enforced via a read-only subscriber API + lint), so there are no in-tick cascades and determinism holds. | §3.12 |
+| D8 | **Sim orchestration placement** | **`simulate()` is a *generic* pipeline runner in `engine/`** (it runs an ordered list of steps and collects events — no game rules); the game-specific tick steps (apply-intents, resolve-production) live in `systems/` and are passed in. This keeps the dependency arrow downward-only — `systems → engine`, never `engine → systems` — so `engine/simulate.ts` stays the pure step while the *tick order* (a game rule) lives with the systems. Resolves the apparent tension between "engine owns `simulate()`" and "no game rules in engine." | §2, §4, §7.1 |
+| D9 | **Intent-application timing** | **Player intents apply immediately as a zero-`dt` tick; wall-clock time advances the sim separately at fixed `dt = 1`** (production only). Taps/purchases feel instant; the sim clock (`tick`) increments only on time ticks. Determinism is unaffected — it is a property of the ordered `(state, intents, dt)` stream, which tests and offline replay drive explicitly, not of live wall-clock timing. The live loop and offline replay therefore share the one `simulate()` step. | §5.6, §7.1, §7.2 |
 
 ---
 

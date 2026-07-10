@@ -1,0 +1,82 @@
+// Content Registry (§3.1): loads and serves content definitions by string ID,
+// and validates that every cross-reference resolves. It is generic substrate —
+// the catalog is *passed in* from `content/`, so the engine holds no game data
+// and the registry can serve mod-supplied content unchanged later.
+//
+// Validation (§12.7) fails loudly at startup/test rather than mid-play: a recipe
+// referencing a resource that doesn't exist is a data bug, and types alone can't
+// catch a bad string ID.
+
+import type { BuildingDef, ContentCatalog, ResourceDef } from '../../types/content'
+
+export interface ContentRegistry {
+  getResource(id: string): ResourceDef
+  getBuilding(id: string): BuildingDef
+  findResource(id: string): ResourceDef | undefined
+  findBuilding(id: string): BuildingDef | undefined
+  allResources(): ReadonlyArray<ResourceDef>
+  allBuildings(): ReadonlyArray<BuildingDef>
+}
+
+export class ContentValidationError extends Error {}
+
+/**
+ * Build a registry from a catalog, validating all references. Throws
+ * ContentValidationError on the first problem found (duplicate IDs, or a building
+ * referencing a resource that doesn't exist).
+ */
+export function createRegistry(catalog: ContentCatalog): ContentRegistry {
+  const resources = new Map<string, ResourceDef>()
+  for (const def of catalog.resources) {
+    if (resources.has(def.id)) {
+      throw new ContentValidationError(`Duplicate resource id: "${def.id}"`)
+    }
+    resources.set(def.id, def)
+  }
+
+  const buildings = new Map<string, BuildingDef>()
+  for (const def of catalog.buildings) {
+    if (buildings.has(def.id)) {
+      throw new ContentValidationError(`Duplicate building id: "${def.id}"`)
+    }
+    buildings.set(def.id, def)
+  }
+
+  // Cross-reference validation: every cost + every producer output must name a
+  // resource that actually exists.
+  for (const building of buildings.values()) {
+    for (const resourceId of Object.keys(building.cost)) {
+      if (!resources.has(resourceId)) {
+        throw new ContentValidationError(
+          `Building "${building.id}" costs unknown resource "${resourceId}"`,
+        )
+      }
+    }
+    for (const component of building.components) {
+      if (component.kind === 'producer') {
+        for (const output of component.outputs) {
+          if (!resources.has(output.resourceId)) {
+            throw new ContentValidationError(
+              `Building "${building.id}" produces unknown resource "${output.resourceId}"`,
+            )
+          }
+        }
+      }
+    }
+  }
+
+  const mustGet = <T>(map: Map<string, T>, id: string, kind: string): T => {
+    const def = map.get(id)
+    if (!def) throw new ContentValidationError(`Unknown ${kind} id: "${id}"`)
+    return def
+  }
+
+  return {
+    getResource: (id) => mustGet(resources, id, 'resource'),
+    getBuilding: (id) => mustGet(buildings, id, 'building'),
+    findResource: (id) => resources.get(id),
+    findBuilding: (id) => buildings.get(id),
+    allResources: () => catalog.resources,
+    allBuildings: () => catalog.buildings,
+  }
+}
