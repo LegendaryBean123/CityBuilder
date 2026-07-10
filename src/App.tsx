@@ -1,9 +1,9 @@
-import { ExampleCard } from './components/ExampleCard'
+import { GameScreen } from './app/GameScreen'
 
 export default function App() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-900 p-6">
-      <ExampleCard />
-    </main>
+    <div className="min-h-screen bg-slate-900 text-slate-100">
+      <GameScreen />
+    </div>
   )
 }
