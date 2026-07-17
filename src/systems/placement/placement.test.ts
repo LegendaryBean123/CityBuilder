@@ -142,7 +142,12 @@ describe('spatial-only undo (D5)', () => {
     const removed = removeBuilding(placed, 'e1').city
     const undone = undoSpatial(removed).city
     expect(undone.entities).toHaveLength(1)
-    expect(undone.entities[0]).toEqual({ id: 'e1', defId: LUMBER_CAMP, position: { x: 0, y: 0 }, workers: 0 })
+    expect(undone.entities[0]).toEqual({
+      id: 'e1',
+      defId: LUMBER_CAMP,
+      position: { x: 0, y: 0 },
+      workers: 0,
+    })
     expect(undone.inventory[LUMBER_CAMP]).toBe(1)
   })
 

@@ -112,7 +112,11 @@ describe('population decline (famine or overcrowding), recoverable', () => {
 
 describe('recovery floor (D12): no unrecoverable death spiral', () => {
   it('population never falls below the housing-derived floor, however long the famine', () => {
-    const city = makeCity({ population: 10, food: 0, entities: [ent('h1', HOUSE), ent('h2', HOUSE)] })
+    const city = makeCity({
+      population: 10,
+      food: 0,
+      entities: [ent('h1', HOUSE), ent('h2', HOUSE)],
+    })
     const floor = populationFloor(city, registry) // housing 8 → floor 4
     const starved = run(city, 100_000)
     expect(starved.population).toBe(floor)
@@ -124,19 +128,25 @@ describe('recovery floor (D12): no unrecoverable death spiral', () => {
     expect(starved.population).toBe(populationFloor(starved, registry)) // at the floor
 
     // Food returns (as if a farm were staffed) → the floor citizens regrow the city.
-    const refed = run({ ...starved, resources: { ...starved.resources, food: { amount: 500, cap: 500 } } }, 100)
+    const refed = run(
+      { ...starved, resources: { ...starved.resources, food: { amount: 500, cap: 500 } } },
+      100,
+    )
     expect(refed.population).toBeGreaterThan(starved.population)
   })
 
   it('floor scales with housing but is at least 1 with none', () => {
     expect(populationFloor(makeCity({ population: 0 }), registry)).toBe(1)
-    expect(populationFloor(makeCity({ population: 0, entities: [ent('h1', HOUSE)] }), registry)).toBe(2)
+    expect(
+      populationFloor(makeCity({ population: 0, entities: [ent('h1', HOUSE)] }), registry),
+    ).toBe(2)
   })
 })
 
 describe('determinism', () => {
   it('same city + same ticks → identical result', () => {
-    const seed = () => makeCity({ population: 6, food: 30, entities: [ent('h1', HOUSE), ent('f1', FARM, 2)] })
+    const seed = () =>
+      makeCity({ population: 6, food: 30, entities: [ent('h1', HOUSE), ent('f1', FARM, 2)] })
     const a = run(seed(), 200)
     const b = run(seed(), 200)
     expect(a).toEqual(b)

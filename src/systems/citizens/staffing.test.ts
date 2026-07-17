@@ -2,12 +2,7 @@
 // production scaling (P1) through the modifier stack. Pure sim, tested hard (R4).
 
 import { describe, it, expect } from 'vitest'
-import {
-  assignWorker,
-  unassignWorker,
-  assignedCitizens,
-  idleCitizens,
-} from './citizens'
+import { assignWorker, unassignWorker, assignedCitizens, idleCitizens } from './citizens'
 import { staffingModifiers, STAFFING_MODIFIER_TYPE } from './staffing'
 import { entityProduction, resolveProduction } from '../production/production'
 import { createSpatialService } from '../../engine/spatial/spatialService'

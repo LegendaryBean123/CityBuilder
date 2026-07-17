@@ -65,7 +65,13 @@ describe('<SelectionPanel>', () => {
     render(
       <SelectionPanel
         {...baseProps}
-        staffing={{ workers: 1, capacity: 2, canAssign: false, onAssign: () => {}, onUnassign: () => {} }}
+        staffing={{
+          workers: 1,
+          capacity: 2,
+          canAssign: false,
+          onAssign: () => {},
+          onUnassign: () => {},
+        }}
       />,
     )
     expect(screen.getByRole('button', { name: /^assign worker$/i })).toBeDisabled()

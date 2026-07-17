@@ -169,7 +169,8 @@ export function hydrateState(
   const entities: EntityState[] = []
   const savedEntities = Array.isArray(savedCity.entities) ? savedCity.entities : []
   for (const e of savedEntities) {
-    if (isValidEntity(e, map, registry)) entities.push({ ...e, workers: hydrateWorkers(e, registry) })
+    if (isValidEntity(e, map, registry))
+      entities.push({ ...e, workers: hydrateWorkers(e, registry) })
     else if (e && typeof e === 'object' && typeof (e as EntityState).defId === 'string') {
       const defId = (e as EntityState).defId
       if (registry.findBuilding(defId)) inventory[defId] = (inventory[defId] ?? 0) + 1
