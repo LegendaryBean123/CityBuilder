@@ -4,13 +4,13 @@ import { createInitialState, createTickSteps } from '../systems/sim/pipeline'
 import { simulate } from '../engine/simulate'
 import { createSpatialService } from '../engine/spatial/spatialService'
 import { buildRegistry, LUMBER_CAMP, WOOD } from '../content'
-import { plainGrassTile } from '../test/board'
+import { plainGrassTile, staffFully } from '../test/board'
 import type { GameState } from '../types/state'
 
 const registry = buildRegistry()
 const steps = createTickSteps(registry, createSpatialService())
 
-/** A state with exactly one placed Lumber Camp (1 Wood/s, no adjacency) and 0 wood. */
+/** A state with exactly one placed, fully-staffed Lumber Camp (1 Wood/s) and 0 wood. */
 function stateWithOneCamp(): GameState {
   let s = createInitialState(registry, 1)
   s = simulate(
@@ -22,7 +22,9 @@ function stateWithOneCamp(): GameState {
   s = simulate(s, [{ type: 'buyBuilding', defId: LUMBER_CAMP }], 0, steps).state
   const { x, y } = plainGrassTile(s.world.city.map)
   s = simulate(s, [{ type: 'placeBuilding', defId: LUMBER_CAMP, x, y }], 0, steps).state
-  return s // wood back to 0 after the purchase; camp placed on plain grass
+  // Staff it (M3): an unstaffed camp produces nothing. Founder pop covers 2 slots.
+  s = simulate(s, staffFully(s.world.city.entities[0].id), 0, steps).state
+  return s // wood back to 0 after the purchase; camp placed on plain grass, staffed
 }
 
 describe('offline replay (§7.4)', () => {

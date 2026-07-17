@@ -22,7 +22,7 @@ import { buyBuilding } from '../construction/construction'
 import { placeBuilding, moveBuilding, removeBuilding, undoSpatial } from '../placement/placement'
 import { resolveProduction } from '../production/production'
 import { generateMap, BOARD_WIDTH, BOARD_HEIGHT } from '../placement/mapGen'
-import { STARTING_POPULATION } from '../citizens/citizens'
+import { STARTING_POPULATION, assignWorker, unassignWorker } from '../citizens/citizens'
 
 // [tuning] Manual tap yield (MVP: +1 Wood, no cooldown → ~25 taps to first build).
 export const GATHER_AMOUNT = 1
@@ -153,6 +153,16 @@ function applyIntent(
     }
     case 'undoSpatial': {
       const { city: next } = undoSpatial(city)
+      return next
+    }
+    case 'assignWorker': {
+      const { city: next, ok } = assignWorker(city, intent.entityId, registry)
+      if (ok) emit({ type: 'workerAssignmentChanged', entityId: intent.entityId, delta: 1 })
+      return next
+    }
+    case 'unassignWorker': {
+      const { city: next, ok } = unassignWorker(city, intent.entityId)
+      if (ok) emit({ type: 'workerAssignmentChanged', entityId: intent.entityId, delta: -1 })
       return next
     }
     default: {

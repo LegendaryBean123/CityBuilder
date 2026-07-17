@@ -94,6 +94,54 @@ export function hasStaffableWork(city: CityState, registry: ContentRegistry): bo
   return idleCitizens(city) > 0 && openJobs(city, registry) > 0
 }
 
+// ── Staffing ops (intent appliers — the write path for assign/unassign) ──────
+
+export interface StaffingResult {
+  readonly city: CityState
+  /** Whether the op changed staffing; false → city returned unchanged (identity preserved). */
+  readonly ok: boolean
+}
+
+/** Replace one entity by id, preserving city identity when the mapper is a no-op. */
+function withEntity(
+  city: CityState,
+  entityId: string,
+  map: (e: EntityState) => EntityState,
+): StaffingResult {
+  const idx = city.entities.findIndex((e) => e.id === entityId)
+  if (idx < 0) return { city, ok: false }
+  const current = city.entities[idx]
+  const next = map(current)
+  if (next === current) return { city, ok: false }
+  const entities = city.entities.slice()
+  entities[idx] = next
+  return { city: { ...city, entities }, ok: true }
+}
+
+/**
+ * Assign one idle citizen to `entityId`'s next open slot. Rejected (city unchanged)
+ * when the building doesn't exist, has no workforce component, is already full
+ * (prevents over-assignment), or there are no idle citizens (prevents assigning a
+ * citizen who doesn't exist — the two hard requirements from the milestone).
+ */
+export function assignWorker(
+  city: CityState,
+  entityId: string,
+  registry: ContentRegistry,
+): StaffingResult {
+  if (idleCitizens(city) <= 0) return { city, ok: false }
+  return withEntity(city, entityId, (e) => {
+    const cap = workforceCapacity(registry.findBuilding(e.defId))
+    if (e.workers >= cap) return e // full (also covers no-workforce: cap 0)
+    return { ...e, workers: e.workers + 1 }
+  })
+}
+
+/** Free one worker from `entityId` back to the idle pool. No-op if it has none. */
+export function unassignWorker(city: CityState, entityId: string): StaffingResult {
+  return withEntity(city, entityId, (e) => (e.workers > 0 ? { ...e, workers: e.workers - 1 } : e))
+}
+
 /**
  * Ensure `Σ workers ≤ population` after a decline: if citizens were lost while
  * fully employed, unassign from placed buildings in array order until the pool

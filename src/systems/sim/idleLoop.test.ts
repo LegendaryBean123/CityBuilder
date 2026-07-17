@@ -40,7 +40,21 @@ describe('idle spine: tap → buy → place → passive income → reload → co
     expect(campsOf(s)).toBe(1)
     expect(woodOf(s)).toBe(0)
 
-    // 3. Advance ticks → Wood increases automatically (passive income).
+    // 3. Staff it fully (M3: 0 workers → 0 output; the loop now needs labour). The
+    //    camp's workforce cap is 2, and the city starts with founder citizens.
+    const entityId = s.world.city.entities[0].id
+    s = simulate(
+      s,
+      [
+        { type: 'assignWorker', entityId },
+        { type: 'assignWorker', entityId },
+      ],
+      0,
+      steps,
+    ).state
+    expect(s.world.city.entities[0].workers).toBe(2)
+
+    // 4. Advance ticks → Wood increases automatically (passive income at full staff).
     for (let i = 0; i < 10; i++) s = simulate(s, [], 1, steps).state
     expect(woodOf(s)).toBe(10)
 

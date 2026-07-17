@@ -43,6 +43,18 @@ export interface UndoSpatialIntent {
   readonly type: 'undoSpatial'
 }
 
+/** Assign one idle citizen to a building's next open worker slot (M3). */
+export interface AssignWorkerIntent {
+  readonly type: 'assignWorker'
+  readonly entityId: string
+}
+
+/** Free one worker from a building back to the idle pool (M3). */
+export interface UnassignWorkerIntent {
+  readonly type: 'unassignWorker'
+  readonly entityId: string
+}
+
 export type Intent =
   | TapIntent
   | BuyBuildingIntent
@@ -50,3 +62,5 @@ export type Intent =
   | MoveBuildingIntent
   | RemoveBuildingIntent
   | UndoSpatialIntent
+  | AssignWorkerIntent
+  | UnassignWorkerIntent
