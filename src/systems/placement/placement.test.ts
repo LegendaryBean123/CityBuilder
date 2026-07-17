@@ -19,6 +19,8 @@ const baseCity = (inventory: Record<string, number> = { [LUMBER_CAMP]: 2 }): Cit
   resources: { [WOOD]: { amount: 0, cap: 1000 } },
   entities: [],
   inventory,
+  population: 3,
+  growth: 0,
   nextEntityId: 1,
   undo: [],
   rng: { seed: 1, cursor: 0 },
@@ -55,7 +57,7 @@ describe('place', () => {
     const { city, spatial } = fresh()
     const { city: next, ok, entity } = placeBuilding(city, LUMBER_CAMP, 0, 0, registry, spatial)
     expect(ok).toBe(true)
-    expect(entity).toEqual({ id: 'e1', defId: LUMBER_CAMP, position: { x: 0, y: 0 } })
+    expect(entity).toEqual({ id: 'e1', defId: LUMBER_CAMP, position: { x: 0, y: 0 }, workers: 0 })
     expect(next.entities).toHaveLength(1)
     expect(next.inventory[LUMBER_CAMP]).toBe(1) // 2 → 1
     expect(next.undo[next.undo.length - 1]).toEqual({
@@ -140,7 +142,12 @@ describe('spatial-only undo (D5)', () => {
     const removed = removeBuilding(placed, 'e1').city
     const undone = undoSpatial(removed).city
     expect(undone.entities).toHaveLength(1)
-    expect(undone.entities[0]).toEqual({ id: 'e1', defId: LUMBER_CAMP, position: { x: 0, y: 0 } })
+    expect(undone.entities[0]).toEqual({
+      id: 'e1',
+      defId: LUMBER_CAMP,
+      position: { x: 0, y: 0 },
+      workers: 0,
+    })
     expect(undone.inventory[LUMBER_CAMP]).toBe(1)
   })
 

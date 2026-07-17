@@ -73,6 +73,16 @@ export function createRegistry(catalog: ContentCatalog): ContentRegistry {
           }
         }
       }
+      // Workforce/housing capacities must be positive — a 0 slot is a data bug and
+      // would make staffing (workers/capacity) or housing meaningless.
+      if (
+        (component.kind === 'workforce' || component.kind === 'housing') &&
+        component.capacity <= 0
+      ) {
+        throw new ContentValidationError(
+          `Building "${building.id}" has a ${component.kind} component with non-positive capacity`,
+        )
+      }
     }
     for (const bonus of building.adjacencyBonuses ?? []) {
       if (!terrain.has(bonus.terrain)) {

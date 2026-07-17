@@ -11,6 +11,8 @@ const city = (wood: number): CityState => ({
   resources: { [WOOD]: { amount: wood, cap: 1000 } },
   entities: [],
   inventory: {},
+  population: 0,
+  growth: 0,
   nextEntityId: 1,
   undo: [],
   rng: { seed: 1, cursor: 0 },

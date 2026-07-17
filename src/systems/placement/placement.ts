@@ -95,7 +95,7 @@ export function placeBuilding(
 ): PlacementResult {
   if (!canPlace(city, defId, x, y, registry, spatial).ok) return { city, ok: false }
 
-  const entity: EntityState = { id: `e${city.nextEntityId}`, defId, position: { x, y } }
+  const entity: EntityState = { id: `e${city.nextEntityId}`, defId, position: { x, y }, workers: 0 }
   const debited = adjustInventory(city, defId, -1)
   const nextCity: CityState = {
     ...debited,

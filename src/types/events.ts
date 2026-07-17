@@ -48,6 +48,20 @@ export interface BuildingRemovedEvent {
   readonly entityId: string
 }
 
+/** A worker was assigned to (delta +1) or freed from (delta −1) a building (M3). */
+export interface WorkerAssignmentChangedEvent {
+  readonly type: 'workerAssignmentChanged'
+  readonly entityId: string
+  readonly delta: number
+}
+
+/** Population changed this tick (birth: delta +1, death: delta −1) — feeds stats/UI (M3). */
+export interface PopulationChangedEvent {
+  readonly type: 'populationChanged'
+  readonly delta: number
+  readonly population: number
+}
+
 export type SimEvent =
   | ResourceProducedEvent
   | ResourceGatheredEvent
@@ -55,3 +69,5 @@ export type SimEvent =
   | BuildingPlacedEvent
   | BuildingMovedEvent
   | BuildingRemovedEvent
+  | WorkerAssignmentChangedEvent
+  | PopulationChangedEvent

@@ -16,6 +16,7 @@ const baseProps = {
       bonuses: [{ label: 'forest', percent: 0.4 }],
     },
   ],
+  staffing: null,
   moving: false,
   onMove: () => {},
   onRemove: () => {},
@@ -42,5 +43,37 @@ describe('<SelectionPanel>', () => {
     expect(onMove).toHaveBeenCalledOnce()
     expect(onRemove).toHaveBeenCalledOnce()
     expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('shows staffing and fires assign/unassign (M3)', async () => {
+    const onAssign = vi.fn()
+    const onUnassign = vi.fn()
+    render(
+      <SelectionPanel
+        {...baseProps}
+        staffing={{ workers: 1, capacity: 2, canAssign: true, onAssign, onUnassign }}
+      />,
+    )
+    expect(screen.getByText('1/2')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^assign worker$/i }))
+    await userEvent.click(screen.getByRole('button', { name: /unassign worker/i }))
+    expect(onAssign).toHaveBeenCalledOnce()
+    expect(onUnassign).toHaveBeenCalledOnce()
+  })
+
+  it('disables assign when no idle citizen is available', () => {
+    render(
+      <SelectionPanel
+        {...baseProps}
+        staffing={{
+          workers: 1,
+          capacity: 2,
+          canAssign: false,
+          onAssign: () => {},
+          onUnassign: () => {},
+        }}
+      />,
+    )
+    expect(screen.getByRole('button', { name: /^assign worker$/i })).toBeDisabled()
   })
 })

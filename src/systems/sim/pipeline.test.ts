@@ -3,7 +3,7 @@ import { createInitialState, createTickSteps } from './pipeline'
 import { simulate } from '../../engine/simulate'
 import { createSpatialService } from '../../engine/spatial/spatialService'
 import { buildRegistry, LUMBER_CAMP, WOOD } from '../../content'
-import { plainGrassTile } from '../../test/board'
+import { plainGrassTile, staffFully } from '../../test/board'
 import { hashValue } from '../../utils/hash'
 import type { GameState } from '../../types/state'
 import type { Intent } from '../../types/intents'
@@ -43,7 +43,10 @@ describe('headless simulation (given state + intents → next state)', () => {
     expect(invOf(s)).toBe(0) // consumed from inventory
     expect(campsOf(s)).toBe(1) // now on the board
 
-    // Passive income: each production tick adds 1 Wood (base rate on plain grass).
+    // Staff it fully (M3): 0 workers → 0 output; the loop now needs labour.
+    s = applyIntents(s, staffFully(s.world.city.entities[0].id))
+
+    // Passive income: each production tick adds 1 Wood (base rate on plain grass, full staff).
     s = tick(s)
     expect(woodOf(s)).toBe(1)
     s = tick(s)
@@ -66,6 +69,7 @@ describe('structural sharing (D2)', () => {
     s = applyIntents(s, taps(25))
     s = applyIntents(s, [buy])
     s = applyIntents(s, [placeAtGrass(s)])
+    s = applyIntents(s, staffFully(s.world.city.entities[0].id))
 
     const before = s
     const after = tick(before)

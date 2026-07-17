@@ -4,8 +4,18 @@
 // generated map (rather than hardcoding coords) keeps the tests seed-agnostic.
 
 import type { MapState } from '../types/state'
+import type { Intent } from '../types/intents'
 import { FOREST, GRASS } from '../content'
 import { orthogonalNeighbors, toIndex } from '../engine/spatial/grid'
+
+/**
+ * Intents that fill every worker slot of `entityId` (M3: producers scale with
+ * staffing, so a just-placed building produces 0 until staffed). Defaults to the
+ * M3 producer capacity of 2. Applied at dt=0 like any other intent.
+ */
+export function staffFully(entityId: string, slots = 2): Intent[] {
+  return Array.from({ length: slots }, () => ({ type: 'assignWorker', entityId }))
+}
 
 function terrainAt(map: MapState, x: number, y: number): string {
   return map.tiles[toIndex(x, y, map.width)]

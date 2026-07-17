@@ -12,11 +12,17 @@ import { setGame, useGameStore } from './stores/gameStore'
 import { createInitialState } from '../systems/sim/pipeline'
 import { LUMBER_CAMP, WOOD } from '../content'
 import { PINNED_SEED } from './runtime'
-import { plainGrassTile, forestAdjacentGrassTile } from '../test/board'
+import { plainGrassTile, forestAdjacentGrassTile, staffFully } from '../test/board'
 
 const read = <T>(sel: (s: ReturnType<typeof useGameStore.getState>) => T): T =>
   sel(useGameStore.getState())
 const rate = () => read(selectResourceRate(WOOD))
+
+/** Fully staff the sole placed building so its rate reflects base/adjacency, not 0 (M3). */
+const staffSole = (): void => {
+  const id = read(selectEntities)[0].id
+  for (const intent of staffFully(id)) dispatchIntent(intent)
+}
 
 beforeEach(() => {
   // Reset the singleton store to a fresh, deterministic world before each test.
@@ -34,7 +40,8 @@ describe('board wiring (dispatch → runtime spatial → selectors)', () => {
     dispatchIntent({ type: 'placeBuilding', defId: LUMBER_CAMP, x, y })
     expect(read(selectInventory)[LUMBER_CAMP]).toBeUndefined()
     expect(read(selectEntities)).toHaveLength(1)
-    expect(rate()).toBe(1) // base rate on plain grass, via the modifier stack
+    staffSole()
+    expect(rate()).toBe(1) // base rate on plain grass at full staff, via the modifier stack
   })
 
   it('forest adjacency visibly raises the production rate selector', () => {
@@ -50,6 +57,7 @@ describe('board wiring (dispatch → runtime spatial → selectors)', () => {
       x: forestTile!.x,
       y: forestTile!.y,
     })
+    staffSole()
 
     // Rate is boosted by exactly +10% per adjacent forest — traceable, no special case.
     expect(rate()).toBeCloseTo(1 + 0.1 * forestTile!.forests)
@@ -64,6 +72,7 @@ describe('board wiring (dispatch → runtime spatial → selectors)', () => {
     for (let i = 0; i < 25; i++) dispatchIntent({ type: 'tap' })
     dispatchIntent({ type: 'buyBuilding', defId: LUMBER_CAMP })
     dispatchIntent({ type: 'placeBuilding', defId: LUMBER_CAMP, x: plain.x, y: plain.y })
+    staffSole()
     expect(rate()).toBe(1)
 
     const entityId = read(selectEntities)[0].id

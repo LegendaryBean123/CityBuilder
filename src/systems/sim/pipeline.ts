@@ -22,6 +22,8 @@ import { buyBuilding } from '../construction/construction'
 import { placeBuilding, moveBuilding, removeBuilding, undoSpatial } from '../placement/placement'
 import { resolveProduction } from '../production/production'
 import { generateMap, BOARD_WIDTH, BOARD_HEIGHT } from '../placement/mapGen'
+import { STARTING_POPULATION, assignWorker, unassignWorker } from '../citizens/citizens'
+import { resolvePopulation } from '../citizens/population'
 
 // [tuning] Manual tap yield (MVP: +1 Wood, no cooldown → ~25 taps to first build).
 export const GATHER_AMOUNT = 1
@@ -45,6 +47,9 @@ export function createInitialCity(registry: ContentRegistry, seed: number): City
     resources: initialLedger(registry),
     entities: [],
     inventory: {},
+    // Founding citizens (M3): enough to staff the first producer before any House.
+    population: STARTING_POPULATION,
+    growth: 0,
     nextEntityId: 1,
     undo: [],
     rng,
@@ -92,7 +97,16 @@ export function createTickSteps(
     ctx.state = { ...ctx.state, tick: ctx.state.tick + 1 }
   }
 
-  return [applyIntents, production]
+  // Runs after production (produce → consume → grow) so this tick's food can feed
+  // this tick's citizens. Food consumption + population growth/decline (M3).
+  const population: TickStep<GameState> = (ctx) => {
+    if (ctx.dt <= 0) return
+    const { city, events } = resolvePopulation(ctx.state.world.city, ctx.dt, registry)
+    for (const event of events) ctx.emit(event)
+    ctx.state = withCity(ctx.state, city)
+  }
+
+  return [applyIntents, production, population]
 }
 
 /** Apply a single intent to the city, emitting the corresponding event. */
@@ -149,6 +163,16 @@ function applyIntent(
     }
     case 'undoSpatial': {
       const { city: next } = undoSpatial(city)
+      return next
+    }
+    case 'assignWorker': {
+      const { city: next, ok } = assignWorker(city, intent.entityId, registry)
+      if (ok) emit({ type: 'workerAssignmentChanged', entityId: intent.entityId, delta: 1 })
+      return next
+    }
+    case 'unassignWorker': {
+      const { city: next, ok } = unassignWorker(city, intent.entityId)
+      if (ok) emit({ type: 'workerAssignmentChanged', entityId: intent.entityId, delta: -1 })
       return next
     }
     default: {

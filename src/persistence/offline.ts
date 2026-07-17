@@ -4,10 +4,9 @@
 // is just "run N more ticks with no intents." (M1 is the stub form: no threats or
 // events to resolve — that hardening is M5. The replay itself is real.)
 
-import type { GameState } from '../types/state'
+import type { GameState, ResourceLedger } from '../types/state'
 import type { TickStep } from '../engine/simulate'
 import { runTick } from '../systems/sim/pipeline'
-import { WOOD } from '../content'
 import { clamp } from '../utils/math'
 
 // [tuning] P4: ~4-hour catch-up cap at full rate → ≤ 14,400 ticks, replays instantly.
@@ -19,8 +18,20 @@ export interface OfflineSummary {
   readonly ticks: number
   /** Whether the elapsed time hit the cap (some time was forfeited). */
   readonly capped: boolean
-  /** Net resources gained during catch-up, keyed by resource ID. */
+  /** Net change per resource during catch-up (can be negative, e.g. Food drained). */
   readonly gained: Readonly<Record<string, number>>
+  /** Net population change during catch-up (births − deaths). */
+  readonly populationDelta: number
+}
+
+/** Per-resource delta between two ledgers, keyed by resource id. */
+function ledgerDelta(before: ResourceLedger, after: ResourceLedger): Record<string, number> {
+  const delta: Record<string, number> = {}
+  for (const id of Object.keys(after)) {
+    const change = (after[id]?.amount ?? 0) - (before[id]?.amount ?? 0)
+    if (change !== 0) delta[id] = change
+  }
+  return delta
 }
 
 export interface OfflineResult {
@@ -42,21 +53,22 @@ export function computeOffline(
   const ticks = clamp(wholeTicks, 0, OFFLINE_CAP_SECONDS)
   const capped = wholeTicks > OFFLINE_CAP_SECONDS
 
-  const before = state.world.city.resources[WOOD]?.amount ?? 0
+  const before = state.world.city
 
   let next = state
   for (let i = 0; i < ticks; i++) {
     next = runTick(next, [], 1, steps).state
   }
 
-  const after = next.world.city.resources[WOOD]?.amount ?? 0
+  const after = next.world.city
 
   return {
     state: next,
     summary: {
       ticks,
       capped,
-      gained: { [WOOD]: after - before },
+      gained: ledgerDelta(before.resources, after.resources),
+      populationDelta: after.population - before.population,
     },
   }
 }

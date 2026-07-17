@@ -14,6 +14,7 @@ import type { SpatialService } from '../../engine/spatial/spatialService'
 import type { ResourceProducedEvent } from '../../types/events'
 import { applyModifiers, type Modifier } from '../../engine/modifiers/modifierStack'
 import { adjacencyModifiers } from '../placement/adjacency'
+import { staffingModifiers } from '../citizens/staffing'
 import { addResource } from '../economy/economy'
 
 export interface ProductionResult {
@@ -44,7 +45,13 @@ export function entityProduction(
   const def = registry.findBuilding(entity.defId)
   if (!def) return []
 
-  const modifiers = adjacencyModifiers(entity, city, registry, spatial)
+  // Both live modifier sources: terrain adjacency (D11) and staffing (P1). They
+  // carry distinct `type`s, so the stack sums each within its type and multiplies
+  // across (D4) — where it sits *and* how staffed it is both shape output.
+  const modifiers = [
+    ...adjacencyModifiers(entity, city, registry, spatial),
+    ...staffingModifiers(entity, registry),
+  ]
   const out: OutputBreakdown[] = []
   for (const component of def.components) {
     if (component.kind !== 'producer') continue

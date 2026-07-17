@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildRegistry, LUMBER_CAMP, WOOD } from './index'
+import { buildRegistry, LUMBER_CAMP, FARM, HOUSE, QUARRY, WOOD, FOOD, STONE } from './index'
 
 // Content validation (R4): every string-ID reference in shipped data must
 // resolve. buildRegistry() validates on construction, so a passing build is the
@@ -13,6 +13,24 @@ describe('shipped content', () => {
     const reg = buildRegistry()
     expect(reg.getResource(WOOD).name).toBe('Wood')
     expect(reg.getBuilding(LUMBER_CAMP).cost[WOOD]).toBeGreaterThan(0)
+  })
+
+  it('defines the M3 content (Food + Stone; Farm, House, Quarry) with valid components', () => {
+    const reg = buildRegistry()
+    expect(reg.getResource(FOOD).name).toBe('Food')
+    expect(reg.getResource(STONE).name).toBe('Stone')
+
+    // Farm produces Food and is staffable; House provides housing; Quarry mines Stone.
+    const farm = reg.getBuilding(FARM)
+    expect(farm.components.some((c) => c.kind === 'producer')).toBe(true)
+    expect(farm.components.some((c) => c.kind === 'workforce')).toBe(true)
+
+    const house = reg.getBuilding(HOUSE)
+    expect(house.components.some((c) => c.kind === 'housing')).toBe(true)
+
+    const quarry = reg.getBuilding(QUARRY)
+    const quarryOut = quarry.components.find((c) => c.kind === 'producer')
+    expect(quarryOut?.kind === 'producer' && quarryOut.outputs[0].resourceId).toBe(STONE)
   })
 
   it('every building cost and producer output references a real resource', () => {
