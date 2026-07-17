@@ -105,9 +105,11 @@ This keeps v1.0 a *tight, polished, complete-feeling* ~3-era game and converts t
 - **Exit criteria:** adjacency *visibly and traceably* changes production through the modifier stack; the generator produces a valid, interesting map from a seed; spatial queries are cached and invalidated on placement (not recomputed every tick).
 - **Risks/challenges:** **this is the central bet** — if placement isn't fun, *stop and iterate here* before building anything else; naive spatial-service recomputation tanking perf.
 
+> **M2 note — built.** All exit criteria met: forest adjacency (+10%/tile, orthogonal) changes Lumber Camp output **through the modifier stack** (`type:'adjacency'` sources, no special-case math — see **D11**); the seeded generator (P2) produces deterministic terrain (forest clusters, rock nodes, water edge) with a pinned playtest seed; spatial queries are cached via a `(map, entities)` **identity memo** invalidated only on placement (**D10**); buy→inventory→place is live with click-to-arm placement preview + validity + live adjacency forecast; place/move/remove carry **spatial-only undo** (D5); and saves persist terrain, placements, and inventory (tolerant hydrate). The undo stack lives in `CityState` (deterministic, saved). Board is a fixed 8×8 for now — land expansion is M4.
+
 ## M3 — Labor: Citizens & Staffing  *(size: M)* `(= MVP M2)`
 - **Primary objective:** Complete the full GDD loop by adding the *who-works-where* axis and the resource sink.
-- **Features to implement:** aggregate citizen pool; assign/unassign **on the building**; **linear-to-cap staffing** (P1); Food + Housing growth loop with **per-citizen food drain** (idle included); add Farm, House, Quarry, and the Stone resource.
+- **Features to implement:** aggregate citizen pool; assign/unassign **on the building**; **linehttps://www.youtube.com/watch?v=hu8F30DscL4ar-to-cap staffing** (P1); Food + Housing growth loop with **per-citizen food drain** (idle included); add Farm, House, Quarry, and the Stone resource.
 - **Dependencies:** M2 (buildings to staff), M1 (economy).
 - **Expected deliverables:** playable build with the *complete* loop: gather → buy → place → **staff** → produce → reinvest.
 - **Playtesting goals:** **A5** (is assignment intuitive, not tedious?), **A6** (are 3 resources / 5 buildings interesting, not trivial?).
