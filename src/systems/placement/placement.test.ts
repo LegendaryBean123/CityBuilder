@@ -58,7 +58,11 @@ describe('place', () => {
     expect(entity).toEqual({ id: 'e1', defId: LUMBER_CAMP, position: { x: 0, y: 0 } })
     expect(next.entities).toHaveLength(1)
     expect(next.inventory[LUMBER_CAMP]).toBe(1) // 2 → 1
-    expect(next.undo.at(-1)).toEqual({ kind: 'place', entityId: 'e1', defId: LUMBER_CAMP })
+    expect(next.undo[next.undo.length - 1]).toEqual({
+      kind: 'place',
+      entityId: 'e1',
+      defId: LUMBER_CAMP,
+    })
   })
 
   it('rejects placing onto an occupied tile', () => {
@@ -83,7 +87,11 @@ describe('move', () => {
     const { city: next, ok } = moveBuilding(placed, 'e1', 0, 1, registry, spatial)
     expect(ok).toBe(true)
     expect(next.entities[0].position).toEqual({ x: 0, y: 1 })
-    expect(next.undo.at(-1)).toEqual({ kind: 'move', entityId: 'e1', from: { x: 0, y: 0 } })
+    expect(next.undo[next.undo.length - 1]).toEqual({
+      kind: 'move',
+      entityId: 'e1',
+      from: { x: 0, y: 0 },
+    })
   })
 
   it('rejects moving onto another entity or non-buildable terrain', () => {
@@ -103,7 +111,7 @@ describe('remove', () => {
     expect(ok).toBe(true)
     expect(next.entities).toHaveLength(0)
     expect(next.inventory[LUMBER_CAMP]).toBe(2) // 1 (after place) → 2 (returned)
-    expect(next.undo.at(-1)).toMatchObject({ kind: 'remove', entity: { id: 'e1' } })
+    expect(next.undo[next.undo.length - 1]).toMatchObject({ kind: 'remove', entity: { id: 'e1' } })
   })
 })
 

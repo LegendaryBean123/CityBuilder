@@ -28,11 +28,15 @@ export interface PlacementResult {
 export interface Placeability {
   readonly ok: boolean
   /** Why placement is invalid, for the UI ghost. Absent when ok. */
-  readonly reason?: 'out-of-bounds' | 'not-buildable' | 'occupied' | 'no-inventory' | 'unknown-building'
+  readonly reason?:
+    'out-of-bounds' | 'not-buildable' | 'occupied' | 'no-inventory' | 'unknown-building'
 }
 
 /** Push an inverse op, keeping the stack bounded (newest last). */
-function pushUndo(stack: ReadonlyArray<SpatialUndoEntry>, entry: SpatialUndoEntry): SpatialUndoEntry[] {
+function pushUndo(
+  stack: ReadonlyArray<SpatialUndoEntry>,
+  entry: SpatialUndoEntry,
+): SpatialUndoEntry[] {
   const next = [...stack, entry]
   return next.length > MAX_UNDO ? next.slice(next.length - MAX_UNDO) : next
 }
@@ -103,9 +107,35 @@ export function placeBuilding(
 }
 
 /**
- * Move a placed entity to (x, y). Valid if the entity exists and the target tile is
- * in bounds, buildable, and empty (or the entity's current tile). Records the prior
- * position for undo.
+ * Whether `entityId` may move to (x, y): the entity exists, the target is in
+ * bounds, buildable, and empty (an occupant that *is* the mover doesn't block).
+ * Shared by `moveBuilding` and the UI's move preview.
+ */
+export function canMove(
+  city: CityState,
+  entityId: string,
+  x: number,
+  y: number,
+  registry: ContentRegistry,
+  spatial: SpatialService,
+): Placeability {
+  const entity = city.entities.find((e) => e.id === entityId)
+  if (!entity) return { ok: false, reason: 'unknown-building' }
+  if (!inBounds(x, y, city.map)) return { ok: false, reason: 'out-of-bounds' }
+
+  const index = spatial.index(city.map, city.entities)
+  const terrainId = index.terrainAt(x, y)
+  const terrain = terrainId ? registry.findTerrain(terrainId) : undefined
+  if (!terrain || !terrain.buildable) return { ok: false, reason: 'not-buildable' }
+  const occupantId = index.entityIdAt(x, y)
+  if (occupantId !== undefined && occupantId !== entityId) return { ok: false, reason: 'occupied' }
+
+  return { ok: true }
+}
+
+/**
+ * Move a placed entity to (x, y). Valid per `canMove` and not a no-op move onto its
+ * own tile. Records the prior position for undo.
  */
 export function moveBuilding(
   city: CityState,
@@ -118,14 +148,7 @@ export function moveBuilding(
   const entity = city.entities.find((e) => e.id === entityId)
   if (!entity) return { city, ok: false }
   if (entity.position.x === x && entity.position.y === y) return { city, ok: false }
-  if (!inBounds(x, y, city.map)) return { city, ok: false }
-
-  const index = spatial.index(city.map, city.entities)
-  const terrainId = index.terrainAt(x, y)
-  const terrain = terrainId ? registry.findTerrain(terrainId) : undefined
-  if (!terrain || !terrain.buildable) return { city, ok: false }
-  const occupantId = index.entityIdAt(x, y)
-  if (occupantId !== undefined && occupantId !== entityId) return { city, ok: false }
+  if (!canMove(city, entityId, x, y, registry, spatial).ok) return { city, ok: false }
 
   const from: GridPosition = entity.position
   const moved: EntityState = { ...entity, position: { x, y } }

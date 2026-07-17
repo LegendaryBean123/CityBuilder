@@ -118,7 +118,9 @@ export function hydrateState(
   const savedCity: Partial<CityState> = raw.world?.city ?? {}
 
   const savedSeed =
-    savedCity.rng && typeof savedCity.rng.seed === 'number' ? savedCity.rng.seed >>> 0 : fallbackSeed
+    savedCity.rng && typeof savedCity.rng.seed === 'number'
+      ? savedCity.rng.seed >>> 0
+      : fallbackSeed
   const defaults = createInitialCity(registry, savedSeed)
 
   // Board: reuse a valid saved map; otherwise regenerate the canonical board for

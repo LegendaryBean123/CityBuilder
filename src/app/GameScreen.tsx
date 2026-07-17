@@ -1,32 +1,54 @@
-// The window root (§9.5): the "smart" layer that pulls data via selectors, wires
-// callbacks to intents, and starts/stops the runtime. Dumb components render the
-// pixels; this file is the only UI place that knows the sim exists. For M1 there
-// is one screen (the idle spine); the three-window frame arrives with the grid.
+// The City window root (§9.3, §9.5): the one "smart" UI file that knows the sim
+// exists. It pulls board state via selectors, renders dumb components (grid, tray,
+// selection panel), and translates every interaction into an intent. It owns no
+// game truth — placement/adjacency numbers all come from the sim's modifier stack.
+//
+// Interaction model (stands in for drag-to-place): tap an inventory item to arm it,
+// hover the board for a live validity + adjacency-bonus preview, tap a tile to
+// place. Tap a building to inspect it; Move re-arms it; Remove returns it; Undo
+// reverses the last spatial op (D5).
 
-import { useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { LUMBER_CAMP, WOOD } from '../content'
 import { dispatchIntent } from '../state/dispatch'
 import { initGame, stopGame } from '../state/init'
 import { registry } from '../state/runtime'
 import {
-  selectBuildingCount,
+  entityInfo,
+  movePreview,
+  placementPreview,
   selectCanAffordBuilding,
+  selectEntities,
+  selectInventory,
+  selectMap,
   selectResourceAmount,
   selectResourceCap,
   selectResourceRate,
+  selectUndoDepth,
 } from '../state/selectors'
 import { useGameStore } from '../state/stores/gameStore'
 import { useUiStore } from '../state/stores/uiStore'
+import { ADJACENCY_MODIFIER_TYPE } from '../systems/placement'
 import { ActionButton } from '../ui/components/ActionButton'
+import { BoardGrid, type BoardTileView } from '../ui/components/BoardGrid'
+import { InventoryTray, type InventoryItemView } from '../ui/components/InventoryTray'
 import { ResourceReadout } from '../ui/components/ResourceReadout'
+import { SelectionPanel, type ProductionLineView } from '../ui/components/SelectionPanel'
+import type { CityState } from '../types/state'
 import { formatNumber } from '../utils/format'
+import { toIndex } from '../engine/spatial/grid'
 
 const lumberCampCost = registry.getBuilding(LUMBER_CAMP).cost[WOOD]
+const resourceName = (id: string): string => registry.findResource(id)?.name ?? id
+
+/** Sum of adjacency-% modifiers on an output (for the "+40%" ghost/panel label). */
+function adjacencyPercent(modifiers: readonly { type: string; value: number }[]): number {
+  return modifiers
+    .filter((m) => m.type === ADJACENCY_MODIFIER_TYPE)
+    .reduce((sum, m) => sum + m.value, 0)
+}
 
 export function GameScreen() {
-  // Load save + offline catch-up, start the loop; tear down on unmount. The
-  // `active` guard covers the case where init (async) resolves after the
-  // component has already unmounted, so the loop never outlives the screen.
   useEffect(() => {
     let active = true
     void initGame().then(() => {
@@ -38,20 +60,124 @@ export function GameScreen() {
     }
   }, [])
 
+  // HUD / economy (primitive subscriptions → re-render only when the number changes).
   const wood = useGameStore(selectResourceAmount(WOOD))
   const woodRate = useGameStore(selectResourceRate(WOOD))
   const woodCap = useGameStore(selectResourceCap(WOOD))
-  const camps = useGameStore(selectBuildingCount(LUMBER_CAMP))
   const canAfford = useGameStore(selectCanAffordBuilding(LUMBER_CAMP))
 
+  // Board branches (stable refs across ticks; change only on placement — D2).
+  const map = useGameStore(selectMap)
+  const entities = useGameStore(selectEntities)
+  const inventory = useGameStore(selectInventory)
+  const undoDepth = useGameStore(selectUndoDepth)
+
+  // View state (ephemeral): selection + arm mode from uiStore; hover is board-local.
+  const selectedEntityId = useUiStore((s) => s.selectedEntityId)
+  const mode = useUiStore((s) => s.mode)
+  const armPlace = useUiStore((s) => s.armPlace)
+  const armMove = useUiStore((s) => s.armMove)
+  const selectEntity = useUiStore((s) => s.selectEntity)
+  const clearMode = useUiStore((s) => s.clearMode)
   const welcomeBack = useUiStore((s) => s.welcomeBack)
   const dismissWelcomeBack = useUiStore((s) => s.dismissWelcomeBack)
 
+  const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
+
+  // A resource-free view of the city for preview/inspect: built only from the
+  // stable board branches, so it (and the cached spatial index it reuses) does not
+  // churn every tick. canPlace/entityProduction read only these fields.
+  const boardCity = useMemo<CityState>(
+    () =>
+      ({
+        map,
+        entities,
+        inventory,
+        resources: {},
+        nextEntityId: 0,
+        undo: [],
+        rng: { seed: 0, cursor: 0 },
+      }) as CityState,
+    [map, entities, inventory],
+  )
+
+  const entityByTile = useMemo(() => {
+    const m = new Map<number, (typeof entities)[number]>()
+    for (const e of entities) m.set(toIndex(e.position.x, e.position.y, map.width), e)
+    return m
+  }, [entities, map.width])
+
+  const tiles: BoardTileView[] = []
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      const ent = entityByTile.get(toIndex(x, y, map.width))
+      tiles.push({
+        x,
+        y,
+        terrain: map.tiles[toIndex(x, y, map.width)],
+        entityId: ent?.id,
+        marker: ent ? (registry.findBuilding(ent.defId)?.name.charAt(0) ?? '?') : undefined,
+      })
+    }
+  }
+
+  // Live preview for the hovered tile while arming a place/move.
+  let previewValid = false
+  let previewLabel: string | undefined
+  if (hover && mode.kind === 'placing') {
+    const p = placementPreview(boardCity, mode.defId, hover.x, hover.y)
+    previewValid = p.placeability.ok
+    const pct = adjacencyPercent(p.forecast[0]?.modifiers ?? [])
+    previewLabel = pct > 0 ? `+${Math.round(pct * 100)}%` : undefined
+  } else if (hover && mode.kind === 'moving') {
+    const p = movePreview(boardCity, mode.entityId, hover.x, hover.y)
+    previewValid = p.placeability.ok
+    const pct = adjacencyPercent(p.forecast[0]?.modifiers ?? [])
+    previewLabel = pct > 0 ? `+${Math.round(pct * 100)}%` : undefined
+  }
+
+  const handleTileClick = (x: number, y: number): void => {
+    if (mode.kind === 'placing') {
+      dispatchIntent({ type: 'placeBuilding', defId: mode.defId, x, y })
+      // Keep arming while copies remain; otherwise drop back to inspect mode.
+      const remaining = useGameStore.getState().game.world.city.inventory[mode.defId] ?? 0
+      if (remaining <= 0) clearMode()
+      return
+    }
+    if (mode.kind === 'moving') {
+      dispatchIntent({ type: 'moveBuilding', entityId: mode.entityId, x, y })
+      clearMode()
+      return
+    }
+    // Idle: select the entity on the tile, or clear the selection.
+    const ent = entityByTile.get(toIndex(x, y, map.width))
+    selectEntity(ent?.id ?? null)
+  }
+
+  const inventoryItems: InventoryItemView[] = Object.entries(inventory).map(([defId, count]) => ({
+    defId,
+    name: registry.findBuilding(defId)?.name ?? defId,
+    count,
+  }))
+
+  const selectedInfo = selectedEntityId ? entityInfo(boardCity, selectedEntityId) : null
+  const productionLines: ProductionLineView[] =
+    selectedInfo?.production.map((o) => ({
+      resource: resourceName(o.resourceId),
+      base: o.base,
+      effective: o.effective,
+      bonuses: o.modifiers
+        .filter((m) => m.type === ADJACENCY_MODIFIER_TYPE)
+        .map((m) => ({ label: m.source ?? 'adjacency', percent: m.value })),
+    })) ?? []
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-md flex-col gap-6 px-6 py-10">
+    <main className="mx-auto flex min-h-screen max-w-xl flex-col gap-5 px-4 py-8">
       <header>
         <h1 className="text-2xl font-bold text-white">Idle City Builder</h1>
-        <p className="text-sm text-slate-400">Tap to gather, then let the camp work.</p>
+        <p className="text-sm text-slate-400">
+          Gather, buy a camp, then place it next to forest — location changes output.
+        </p>
       </header>
 
       {welcomeBack && (welcomeBack.gained[WOOD] ?? 0) > 0 && (
@@ -73,7 +199,7 @@ export function GameScreen() {
 
       <ResourceReadout name="Wood" amount={wood} ratePerSec={woodRate} cap={woodCap} />
 
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap gap-3">
         <ActionButton label="Gather Wood (+1)" onClick={() => dispatchIntent({ type: 'tap' })} />
         <ActionButton
           label={`Buy Lumber Camp (${lumberCampCost} Wood)`}
@@ -81,12 +207,50 @@ export function GameScreen() {
           disabled={!canAfford}
           onClick={() => dispatchIntent({ type: 'buyBuilding', defId: LUMBER_CAMP })}
         />
+        <ActionButton
+          label={`Undo${undoDepth > 0 ? ` (${undoDepth})` : ''}`}
+          variant="secondary"
+          disabled={undoDepth === 0}
+          onClick={() => {
+            dispatchIntent({ type: 'undoSpatial' })
+            clearMode()
+          }}
+        />
       </div>
 
-      <div className="text-sm text-slate-400">
-        Lumber Camps: <span className="font-semibold text-slate-200">{camps}</span>
-        {camps > 0 && <span> · producing {formatNumber(woodRate)} Wood/s</span>}
-      </div>
+      <InventoryTray
+        items={inventoryItems}
+        armedDefId={mode.kind === 'placing' ? mode.defId : null}
+        onArm={armPlace}
+      />
+
+      <BoardGrid
+        width={map.width}
+        tiles={tiles}
+        selectedEntityId={selectedEntityId}
+        previewAt={mode.kind === 'idle' ? null : hover}
+        previewValid={previewValid}
+        previewLabel={previewLabel}
+        onTileEnter={(x, y) => setHover({ x, y })}
+        onTileLeave={() => setHover(null)}
+        onTileClick={handleTileClick}
+      />
+
+      {selectedInfo && (
+        <SelectionPanel
+          name={selectedInfo.name}
+          position={selectedInfo.entity.position}
+          terrain={selectedInfo.terrain}
+          production={productionLines}
+          moving={mode.kind === 'moving' && mode.entityId === selectedInfo.entity.id}
+          onMove={() => armMove(selectedInfo.entity.id)}
+          onRemove={() => {
+            dispatchIntent({ type: 'removeBuilding', entityId: selectedInfo.entity.id })
+            selectEntity(null)
+          }}
+          onClose={() => selectEntity(null)}
+        />
+      )}
     </main>
   )
 }

@@ -115,14 +115,11 @@ function applyIntent(
       return next
     }
     case 'placeBuilding': {
-      const { city: next, entity, ok } = placeBuilding(
-        city,
-        intent.defId,
-        intent.x,
-        intent.y,
-        registry,
-        spatial,
-      )
+      const {
+        city: next,
+        entity,
+        ok,
+      } = placeBuilding(city, intent.defId, intent.x, intent.y, registry, spatial)
       if (ok && entity)
         emit({
           type: 'buildingPlaced',
