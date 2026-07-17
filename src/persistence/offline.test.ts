@@ -57,4 +57,23 @@ describe('offline replay (§7.4)', () => {
 
     expect(offline.world.city.resources[WOOD].amount).toBe(live.world.city.resources[WOOD].amount)
   })
+
+  it('food drain + population dynamics replay identically offline vs live (M3)', () => {
+    // A city with citizens but no food → population declines during the away time.
+    // Offline replay must reach the exact same population/food as playing it live.
+    const start = stateWithOneCamp()
+    const offline = computeOffline(start, 120_000, steps) // 120 ticks
+
+    let live = start
+    for (let i = 0; i < 120; i++) live = simulate(live, [], 1, steps).state
+
+    expect(offline.state.world.city.population).toBe(live.world.city.population)
+    expect(offline.state.world.city.resources[WOOD].amount).toBe(
+      live.world.city.resources[WOOD].amount,
+    )
+    // The summary reports the net population change while away (a death, here).
+    expect(offline.summary.populationDelta).toBe(
+      live.world.city.population - start.world.city.population,
+    )
+  })
 })
