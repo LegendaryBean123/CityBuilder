@@ -19,11 +19,39 @@ export interface ResourceGatheredEvent {
   readonly amount: number
 }
 
-/** A building purchase succeeded — a "meaningful change" that triggers autosave. */
+/** A building purchase succeeded (credited to inventory) — triggers autosave. */
 export interface BuildingBoughtEvent {
   readonly type: 'buildingBought'
   readonly defId: string
+}
+
+/** A building was placed on the board — a meaningful change (autosave, later stats). */
+export interface BuildingPlacedEvent {
+  readonly type: 'buildingPlaced'
+  readonly defId: string
+  readonly entityId: string
+  readonly x: number
+  readonly y: number
+}
+
+/** A placed building was moved. */
+export interface BuildingMovedEvent {
+  readonly type: 'buildingMoved'
+  readonly entityId: string
+  readonly x: number
+  readonly y: number
+}
+
+/** A placed building was removed (returned to inventory). */
+export interface BuildingRemovedEvent {
+  readonly type: 'buildingRemoved'
   readonly entityId: string
 }
 
-export type SimEvent = ResourceProducedEvent | ResourceGatheredEvent | BuildingBoughtEvent
+export type SimEvent =
+  | ResourceProducedEvent
+  | ResourceGatheredEvent
+  | BuildingBoughtEvent
+  | BuildingPlacedEvent
+  | BuildingMovedEvent
+  | BuildingRemovedEvent

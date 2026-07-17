@@ -15,10 +15,13 @@ import type { ContentRegistry } from '../../engine/registry/registry'
 import type { CityState, GameState, ResourceLedger } from '../../types/state'
 import type { Intent } from '../../types/intents'
 import type { SimEvent } from '../../types/events'
+import type { SpatialService } from '../../engine/spatial/spatialService'
 import { WOOD } from '../../content'
 import { addResource } from '../economy/economy'
 import { buyBuilding } from '../construction/construction'
+import { placeBuilding, moveBuilding, removeBuilding, undoSpatial } from '../placement/placement'
 import { resolveProduction } from '../production/production'
+import { generateMap, BOARD_WIDTH, BOARD_HEIGHT } from '../placement/mapGen'
 
 // [tuning] Manual tap yield (MVP: +1 Wood, no cooldown → ~25 taps to first build).
 export const GATHER_AMOUNT = 1
@@ -32,13 +35,19 @@ function initialLedger(registry: ContentRegistry): ResourceLedger {
   return ledger
 }
 
-/** A brand-new city: nothing built, nothing gathered, RNG seeded for later map gen. */
+/** A brand-new city: a freshly-generated board, nothing built, nothing gathered. */
 export function createInitialCity(registry: ContentRegistry, seed: number): CityState {
+  // Generate the board from the seed; the advanced RNG state is stored so play
+  // continues the same deterministic sequence after generation.
+  const { map, rng } = generateMap(BOARD_WIDTH, BOARD_HEIGHT, createRngState(seed))
   return {
+    map,
     resources: initialLedger(registry),
     entities: [],
+    inventory: {},
     nextEntityId: 1,
-    rng: createRngState(seed),
+    undo: [],
+    rng,
   }
 }
 
@@ -61,11 +70,14 @@ function withCity(state: GameState, city: CityState): GameState {
  * Build the ordered tick steps for this game. The registry is captured so the
  * steps are pure `(ctx) => void` closures the engine can run.
  */
-export function createTickSteps(registry: ContentRegistry): TickStep<GameState>[] {
+export function createTickSteps(
+  registry: ContentRegistry,
+  spatial: SpatialService,
+): TickStep<GameState>[] {
   const applyIntents: TickStep<GameState> = (ctx) => {
     let city = ctx.state.world.city
     for (const intent of ctx.intents) {
-      city = applyIntent(city, intent, registry, ctx.emit)
+      city = applyIntent(city, intent, registry, spatial, ctx.emit)
     }
     ctx.state = withCity(ctx.state, city)
   }
@@ -74,7 +86,7 @@ export function createTickSteps(registry: ContentRegistry): TickStep<GameState>[
     // dt=0 dispatches (intent-only, from the live dispatcher) neither produce nor
     // advance the clock — they exist only to apply intents responsively.
     if (ctx.dt <= 0) return
-    const { city, events } = resolveProduction(ctx.state.world.city, ctx.dt, registry)
+    const { city, events } = resolveProduction(ctx.state.world.city, ctx.dt, registry, spatial)
     for (const event of events) ctx.emit(event)
     ctx.state = withCity(ctx.state, city)
     ctx.state = { ...ctx.state, tick: ctx.state.tick + 1 }
@@ -88,6 +100,7 @@ function applyIntent(
   city: CityState,
   intent: Intent,
   registry: ContentRegistry,
+  spatial: SpatialService,
   emit: (event: SimEvent) => void,
 ): CityState {
   switch (intent.type) {
@@ -97,8 +110,48 @@ function applyIntent(
       return next
     }
     case 'buyBuilding': {
-      const { city: next, entity } = buyBuilding(city, intent.defId, registry)
-      if (entity) emit({ type: 'buildingBought', defId: entity.defId, entityId: entity.id })
+      const { city: next, defId } = buyBuilding(city, intent.defId, registry)
+      if (defId) emit({ type: 'buildingBought', defId })
+      return next
+    }
+    case 'placeBuilding': {
+      const { city: next, entity, ok } = placeBuilding(
+        city,
+        intent.defId,
+        intent.x,
+        intent.y,
+        registry,
+        spatial,
+      )
+      if (ok && entity)
+        emit({
+          type: 'buildingPlaced',
+          defId: entity.defId,
+          entityId: entity.id,
+          x: intent.x,
+          y: intent.y,
+        })
+      return next
+    }
+    case 'moveBuilding': {
+      const { city: next, ok } = moveBuilding(
+        city,
+        intent.entityId,
+        intent.x,
+        intent.y,
+        registry,
+        spatial,
+      )
+      if (ok) emit({ type: 'buildingMoved', entityId: intent.entityId, x: intent.x, y: intent.y })
+      return next
+    }
+    case 'removeBuilding': {
+      const { city: next, ok } = removeBuilding(city, intent.entityId)
+      if (ok) emit({ type: 'buildingRemoved', entityId: intent.entityId })
+      return next
+    }
+    case 'undoSpatial': {
+      const { city: next } = undoSpatial(city)
       return next
     }
     default: {

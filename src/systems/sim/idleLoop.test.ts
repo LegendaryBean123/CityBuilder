@@ -6,18 +6,20 @@
 import { describe, it, expect } from 'vitest'
 import { createInitialState, createTickSteps } from './pipeline'
 import { simulate } from '../../engine/simulate'
+import { createSpatialService } from '../../engine/spatial/spatialService'
 import { saveGame, loadGame } from '../../persistence/save'
 import { createMemoryAdapter } from '../../persistence/storage/memoryAdapter'
 import { buildRegistry, LUMBER_CAMP, WOOD } from '../../content'
+import { plainGrassTile } from '../../test/board'
 import type { GameState } from '../../types/state'
 
 const registry = buildRegistry()
-const steps = createTickSteps(registry)
+const steps = createTickSteps(registry, createSpatialService())
 
 const woodOf = (s: GameState): number => s.world.city.resources[WOOD].amount
 const campsOf = (s: GameState): number => s.world.city.entities.length
 
-describe('idle spine: tap → buy → passive income → reload → continue', () => {
+describe('idle spine: tap → buy → place → passive income → reload → continue', () => {
   it('produces passive Wood that survives a reload and keeps going', async () => {
     const adapter = createMemoryAdapter()
 
@@ -31,8 +33,10 @@ describe('idle spine: tap → buy → passive income → reload → continue', (
     ).state
     expect(woodOf(s)).toBe(25)
 
-    // 2. Buy the auto-producer.
+    // 2. Buy the producer (→ inventory) and place it on plain grass (→ base rate).
     s = simulate(s, [{ type: 'buyBuilding', defId: LUMBER_CAMP }], 0, steps).state
+    const { x, y } = plainGrassTile(s.world.city.map)
+    s = simulate(s, [{ type: 'placeBuilding', defId: LUMBER_CAMP, x, y }], 0, steps).state
     expect(campsOf(s)).toBe(1)
     expect(woodOf(s)).toBe(0)
 

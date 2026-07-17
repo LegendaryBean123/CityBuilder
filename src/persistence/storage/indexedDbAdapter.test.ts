@@ -14,14 +14,16 @@ import { createIndexedDbAdapter, isIndexedDbAvailable } from './indexedDbAdapter
 import { saveGame, loadGame } from '../save'
 import { createInitialState, createTickSteps } from '../../systems/sim/pipeline'
 import { simulate } from '../../engine/simulate'
+import { createSpatialService } from '../../engine/spatial/spatialService'
 import { buildRegistry, LUMBER_CAMP, WOOD } from '../../content'
+import { plainGrassTile } from '../../test/board'
 import { hashValue } from '../../utils/hash'
 import type { GameState } from '../../types/state'
 
 const registry = buildRegistry()
-const steps = createTickSteps(registry)
+const steps = createTickSteps(registry, createSpatialService())
 
-/** A played state: 25 taps → buy a camp → 5 production ticks (→ 5 Wood, 1 camp). */
+/** A played state: 25 taps → buy → place a camp → 5 production ticks (→ 5 Wood, 1 camp). */
 function playedState(): GameState {
   let s = createInitialState(registry, 99)
   s = simulate(
@@ -31,6 +33,8 @@ function playedState(): GameState {
     steps,
   ).state
   s = simulate(s, [{ type: 'buyBuilding', defId: LUMBER_CAMP }], 0, steps).state
+  const { x, y } = plainGrassTile(s.world.city.map)
+  s = simulate(s, [{ type: 'placeBuilding', defId: LUMBER_CAMP, x, y }], 0, steps).state
   for (let i = 0; i < 5; i++) s = simulate(s, [], 1, steps).state
   return s
 }

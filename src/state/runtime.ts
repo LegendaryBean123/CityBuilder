@@ -7,11 +7,16 @@
 import { buildRegistry } from '../content'
 import { createTickSteps } from '../systems/sim/pipeline'
 import { createEventBus } from '../engine/eventBus/eventBus'
+import { createSpatialService } from '../engine/spatial/spatialService'
 
-// [tuning] Pinned world seed (P2): playtest builds share comparable terrain once
-// the M2 generator exists. Arbitrary but fixed for M1.
+// [tuning] Pinned world seed (P2): playtest builds share comparable terrain from
+// the M2 generator. Arbitrary but fixed.
 export const PINNED_SEED = 0x5eed
 
 export const registry = buildRegistry()
-export const tickSteps = createTickSteps(registry)
+// One spatial service for the running game: its identity-keyed cache turns
+// structural sharing (D2) into spatial-query invalidation — rebuilt only when a
+// placement changes the board, never per tick (§3.5 perf warning).
+export const spatial = createSpatialService()
+export const tickSteps = createTickSteps(registry, spatial)
 export const bus = createEventBus()

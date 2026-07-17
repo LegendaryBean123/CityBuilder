@@ -4,14 +4,16 @@ import { serialize, deserialize, hydrateState } from './schema/save'
 import { createMemoryAdapter } from './storage/memoryAdapter'
 import { createInitialState, createTickSteps } from '../systems/sim/pipeline'
 import { simulate } from '../engine/simulate'
+import { createSpatialService } from '../engine/spatial/spatialService'
 import { buildRegistry, LUMBER_CAMP, WOOD } from '../content'
+import { plainGrassTile } from '../test/board'
 import { hashValue } from '../utils/hash'
 import type { GameState } from '../types/state'
 
 const registry = buildRegistry()
-const steps = createTickSteps(registry)
+const steps = createTickSteps(registry, createSpatialService())
 
-/** A non-trivial state: some wood, one camp, a few ticks in. */
+/** A non-trivial state: some wood, one placed camp, a few ticks in. */
 function playedState(): GameState {
   let s = createInitialState(registry, 77)
   s = simulate(
@@ -21,6 +23,8 @@ function playedState(): GameState {
     steps,
   ).state
   s = simulate(s, [{ type: 'buyBuilding', defId: LUMBER_CAMP }], 0, steps).state
+  const { x, y } = plainGrassTile(s.world.city.map)
+  s = simulate(s, [{ type: 'placeBuilding', defId: LUMBER_CAMP, x, y }], 0, steps).state
   for (let i = 0; i < 5; i++) s = simulate(s, [], 1, steps).state
   return s
 }

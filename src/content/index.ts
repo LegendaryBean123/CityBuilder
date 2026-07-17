@@ -7,8 +7,9 @@ import { createRegistry, type ContentRegistry } from '../engine/registry/registr
 import type { ContentCatalog } from '../types/content'
 import { buildings } from './buildings'
 import { resources } from './resources'
+import { terrain } from './terrain'
 
-export const catalog: ContentCatalog = { resources, buildings }
+export const catalog: ContentCatalog = { resources, buildings, terrain }
 
 export function buildRegistry(): ContentRegistry {
   return createRegistry(catalog)
@@ -16,3 +17,4 @@ export function buildRegistry(): ContentRegistry {
 
 export { WOOD } from './resources'
 export { LUMBER_CAMP } from './buildings'
+export { GRASS, FOREST, ROCK, WATER } from './terrain'

@@ -5,9 +5,18 @@
 // migration step in the chain below — empty for v1 (there's nothing to migrate
 // from yet), but the seam exists so it's never a retrofit.
 
+import type {
+  CityState,
+  EntityState,
+  GameState,
+  Inventory,
+  MapState,
+  ResourceLedger,
+} from '../../types/state'
 import type { ContentRegistry } from '../../engine/registry/registry'
-import type { CityState, GameState, ResourceLedger } from '../../types/state'
 import { createInitialCity } from '../../systems/sim/pipeline'
+import { generateMap } from '../../systems/placement'
+import { inBounds } from '../../engine/spatial/grid'
 import { createRngState } from '../../engine/rng/rng'
 
 /** Bump when the on-disk shape changes in a way tolerant loading can't absorb. */
@@ -62,11 +71,43 @@ export function deserialize(
   }
 }
 
+/** A saved map is usable only if its dimensions and tile array are self-consistent. */
+function isValidMap(m: unknown): m is MapState {
+  if (!m || typeof m !== 'object') return false
+  const map = m as Partial<MapState>
+  return (
+    typeof map.width === 'number' &&
+    typeof map.height === 'number' &&
+    map.width > 0 &&
+    map.height > 0 &&
+    Array.isArray(map.tiles) &&
+    map.tiles.length === map.width * map.height &&
+    map.tiles.every((t) => typeof t === 'string')
+  )
+}
+
+/** True if a saved entity is well-formed and sits on a real, in-bounds tile. */
+function isValidEntity(e: unknown, map: MapState, registry: ContentRegistry): e is EntityState {
+  if (!e || typeof e !== 'object') return false
+  const ent = e as Partial<EntityState>
+  return (
+    typeof ent.id === 'string' &&
+    typeof ent.defId === 'string' &&
+    registry.findBuilding(ent.defId) !== undefined &&
+    ent.position !== undefined &&
+    typeof ent.position.x === 'number' &&
+    typeof ent.position.y === 'number' &&
+    inBounds(ent.position.x, ent.position.y, map)
+  )
+}
+
 /**
  * Rebuild a well-formed GameState from possibly-partial saved data: fill missing
  * fields with defaults, ensure every catalog resource has a ledger row (missing →
- * 0 at its cap), and preserve saved balances/entities/RNG. This is what makes
- * "ignore unknown, default missing" concrete.
+ * 0 at its cap), regenerate the board if it's absent/corrupt, keep only entities
+ * that sit on valid tiles (a stray one is refunded to inventory rather than lost),
+ * and default the inventory/undo slots. This is "ignore unknown, default missing"
+ * made concrete — most additive M2 fields need no migration.
  */
 export function hydrateState(
   data: unknown,
@@ -76,7 +117,15 @@ export function hydrateState(
   const raw = (data ?? {}) as Partial<GameState> & { world?: { city?: Partial<CityState> } }
   const savedCity: Partial<CityState> = raw.world?.city ?? {}
 
-  const defaults = createInitialCity(registry, fallbackSeed)
+  const savedSeed =
+    savedCity.rng && typeof savedCity.rng.seed === 'number' ? savedCity.rng.seed >>> 0 : fallbackSeed
+  const defaults = createInitialCity(registry, savedSeed)
+
+  // Board: reuse a valid saved map; otherwise regenerate the canonical board for
+  // this seed (an older, pre-board save loads onto a fresh map).
+  const map: MapState = isValidMap(savedCity.map)
+    ? savedCity.map
+    : generateMap(defaults.map.width, defaults.map.height, createRngState(savedSeed)).map
 
   // Start from a fresh ledger (so newly-added resources appear) and overlay saved amounts.
   const ledger: Record<string, { amount: number; cap: number }> = {}
@@ -88,15 +137,40 @@ export function hydrateState(
     }
   }
 
+  // Inventory: validated non-negative counts.
+  const inventory: Record<string, number> = {}
+  const savedInventory = savedCity.inventory as Inventory | undefined
+  if (savedInventory && typeof savedInventory === 'object') {
+    for (const [defId, count] of Object.entries(savedInventory)) {
+      if (registry.findBuilding(defId) && typeof count === 'number' && count > 0) {
+        inventory[defId] = count
+      }
+    }
+  }
+
+  // Entities: keep only those on valid tiles; refund any stray one to inventory.
+  const entities: EntityState[] = []
+  const savedEntities = Array.isArray(savedCity.entities) ? savedCity.entities : []
+  for (const e of savedEntities) {
+    if (isValidEntity(e, map, registry)) entities.push(e)
+    else if (e && typeof e === 'object' && typeof (e as EntityState).defId === 'string') {
+      const defId = (e as EntityState).defId
+      if (registry.findBuilding(defId)) inventory[defId] = (inventory[defId] ?? 0) + 1
+    }
+  }
+
   const city: CityState = {
+    map,
     resources: ledger,
-    entities: Array.isArray(savedCity.entities) ? savedCity.entities : defaults.entities,
+    entities,
+    inventory,
     nextEntityId:
       typeof savedCity.nextEntityId === 'number' ? savedCity.nextEntityId : defaults.nextEntityId,
-    rng:
-      savedCity.rng && typeof savedCity.rng.seed === 'number'
-        ? { seed: savedCity.rng.seed >>> 0, cursor: savedCity.rng.cursor ?? 0 }
-        : createRngState(fallbackSeed),
+    // Undo history is part of saved state (D5) and round-trips losslessly for a
+    // well-formed save; absent/corrupt → empty. (Only strays refunded above could
+    // leave an entry dangling, and those come from pre-board saves that have none.)
+    undo: Array.isArray(savedCity.undo) ? savedCity.undo : [],
+    rng: { seed: savedSeed, cursor: savedCity.rng?.cursor ?? 0 },
   }
 
   return {

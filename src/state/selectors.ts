@@ -5,7 +5,7 @@
 
 import { canAfford } from '../systems/economy/economy'
 import { productionRates } from '../systems/production/production'
-import { registry } from './runtime'
+import { registry, spatial } from './runtime'
 import type { GameStoreState } from './stores/gameStore'
 
 /** Current amount of a resource (primitive → cheap subscription). */
@@ -24,7 +24,7 @@ export const selectResourceCap =
 export const selectResourceRate =
   (resourceId: string) =>
   (s: GameStoreState): number =>
-    productionRates(s.game.world.city, registry)[resourceId] ?? 0
+    productionRates(s.game.world.city, registry, spatial)[resourceId] ?? 0
 
 /** How many of a given building the player owns. */
 export const selectBuildingCount =
