@@ -7,15 +7,18 @@
 // referencing a resource that doesn't exist is a data bug, and types alone can't
 // catch a bad string ID.
 
-import type { BuildingDef, ContentCatalog, ResourceDef } from '../../types/content'
+import type { BuildingDef, ContentCatalog, ResourceDef, TerrainDef } from '../../types/content'
 
 export interface ContentRegistry {
   getResource(id: string): ResourceDef
   getBuilding(id: string): BuildingDef
+  getTerrain(id: string): TerrainDef
   findResource(id: string): ResourceDef | undefined
   findBuilding(id: string): BuildingDef | undefined
+  findTerrain(id: string): TerrainDef | undefined
   allResources(): ReadonlyArray<ResourceDef>
   allBuildings(): ReadonlyArray<BuildingDef>
+  allTerrain(): ReadonlyArray<TerrainDef>
 }
 
 export class ContentValidationError extends Error {}
@@ -34,6 +37,14 @@ export function createRegistry(catalog: ContentCatalog): ContentRegistry {
     resources.set(def.id, def)
   }
 
+  const terrain = new Map<string, TerrainDef>()
+  for (const def of catalog.terrain) {
+    if (terrain.has(def.id)) {
+      throw new ContentValidationError(`Duplicate terrain id: "${def.id}"`)
+    }
+    terrain.set(def.id, def)
+  }
+
   const buildings = new Map<string, BuildingDef>()
   for (const def of catalog.buildings) {
     if (buildings.has(def.id)) {
@@ -43,7 +54,7 @@ export function createRegistry(catalog: ContentCatalog): ContentRegistry {
   }
 
   // Cross-reference validation: every cost + every producer output must name a
-  // resource that actually exists.
+  // resource that actually exists, and every adjacency rule a terrain that does.
   for (const building of buildings.values()) {
     for (const resourceId of Object.keys(building.cost)) {
       if (!resources.has(resourceId)) {
@@ -63,6 +74,13 @@ export function createRegistry(catalog: ContentCatalog): ContentRegistry {
         }
       }
     }
+    for (const bonus of building.adjacencyBonuses ?? []) {
+      if (!terrain.has(bonus.terrain)) {
+        throw new ContentValidationError(
+          `Building "${building.id}" references unknown terrain "${bonus.terrain}"`,
+        )
+      }
+    }
   }
 
   const mustGet = <T>(map: Map<string, T>, id: string, kind: string): T => {
@@ -74,9 +92,12 @@ export function createRegistry(catalog: ContentCatalog): ContentRegistry {
   return {
     getResource: (id) => mustGet(resources, id, 'resource'),
     getBuilding: (id) => mustGet(buildings, id, 'building'),
+    getTerrain: (id) => mustGet(terrain, id, 'terrain'),
     findResource: (id) => resources.get(id),
     findBuilding: (id) => buildings.get(id),
+    findTerrain: (id) => terrain.get(id),
     allResources: () => catalog.resources,
     allBuildings: () => catalog.buildings,
+    allTerrain: () => catalog.terrain,
   }
 }

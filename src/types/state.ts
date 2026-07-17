@@ -12,6 +12,25 @@ export interface RngState {
   readonly cursor: number
 }
 
+/** A tile coordinate on the board (M2). Plain data — the spatial source of truth. */
+export interface GridPosition {
+  readonly x: number
+  readonly y: number
+}
+
+/**
+ * The board's terrain (M2): a fixed-size square grid, stored row-major so a tile's
+ * terrain id is `tiles[y * width + x]`. Terrain ids are string references into the
+ * content registry (D6) — logic reads what the terrain *is*, never a hardcoded id.
+ * Generated deterministically from the seed at city creation; part of saved state.
+ */
+export interface MapState {
+  readonly width: number
+  readonly height: number
+  /** Terrain id per tile, row-major (`tiles[y*width + x]`). Length === width*height. */
+  readonly tiles: ReadonlyArray<string>
+}
+
 /** A live resource balance (the ledger row), distinct from its ResourceDef. */
 export interface ResourceState {
   readonly amount: number
@@ -23,24 +42,48 @@ export type ResourceLedger = Readonly<Record<string, ResourceState>>
 
 /**
  * A specific building in the world. Instances store their def ID (not a copy of
- * the def) plus runtime state. In M1 producers are auto-placed (no grid, no
- * position — that arrives in M2) and have no per-instance runtime state yet.
+ * the def) plus runtime state. In M2 every entity is *placed* — it holds a board
+ * position (unplaced buildings live in `inventory` as def-id counts, not entities).
  */
 export interface EntityState {
   readonly id: string
   readonly defId: string
+  readonly position: GridPosition
 }
 
+/** Unplaced buildings: how many of each def the player owns, waiting to be placed. */
+export type Inventory = Readonly<Record<string, number>>
+
 /**
- * The prestige-resettable run: one city's map, resources, entities, etc.
- * (Map/citizens/tech/era/threats are later milestones — their slots stay absent
- * until built; tolerant save loading defaults them.)
+ * One reversible spatial action (D5). Stored as the data needed to *invert* the op
+ * — undo pops the newest and applies its inverse. Spatial-only: the economy keeps
+ * ticking and is never rolled back. Plain serializable data (part of city state).
+ */
+export type SpatialUndoEntry =
+  // undo a place → remove the entity + return it to inventory
+  | { readonly kind: 'place'; readonly entityId: string; readonly defId: string }
+  // undo a move → put the entity back where it was
+  | { readonly kind: 'move'; readonly entityId: string; readonly from: GridPosition }
+  // undo a remove → recreate the entity as it was + take it back out of inventory
+  | { readonly kind: 'remove'; readonly entity: EntityState }
+
+/**
+ * The prestige-resettable run: one city's map, resources, entities, inventory, and
+ * spatial-undo history. (Citizens/tech/era/threats are later milestones — their
+ * slots stay absent until built; tolerant save loading defaults them.)
  */
 export interface CityState {
+  /** The board's terrain, generated deterministically from the seed (M2). */
+  readonly map: MapState
   readonly resources: ResourceLedger
+  /** Placed buildings (each carries its board position). */
   readonly entities: ReadonlyArray<EntityState>
+  /** Bought-but-unplaced buildings, by def id (§3.6). */
+  readonly inventory: Inventory
   /** Monotonic counter for deterministic entity IDs (never Math.random/uuid). */
   readonly nextEntityId: number
+  /** Bounded stack of reversible spatial ops, newest last (D5). */
+  readonly undo: ReadonlyArray<SpatialUndoEntry>
   readonly rng: RngState
 }
 

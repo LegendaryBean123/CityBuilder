@@ -27,9 +27,16 @@ export function startAutosave(adapter: StorageAdapter): void {
 
   periodic = setInterval(save, PERIODIC_MS)
 
-  // Read-only event subscriber (D7): observes purchases, triggers a debounced save.
+  // Read-only event subscriber (D7): observes meaningful changes — purchases and
+  // every spatial op — and triggers a debounced save.
+  const MEANINGFUL: ReadonlySet<string> = new Set([
+    'buildingBought',
+    'buildingPlaced',
+    'buildingMoved',
+    'buildingRemoved',
+  ])
   unsubscribe = bus.subscribe((event) => {
-    if (event.type !== 'buildingBought') return
+    if (!MEANINGFUL.has(event.type)) return
     if (debounce !== null) clearTimeout(debounce)
     debounce = setTimeout(save, DEBOUNCE_MS)
   })

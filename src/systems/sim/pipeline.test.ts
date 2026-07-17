@@ -1,18 +1,25 @@
 import { describe, it, expect } from 'vitest'
 import { createInitialState, createTickSteps } from './pipeline'
 import { simulate } from '../../engine/simulate'
+import { createSpatialService } from '../../engine/spatial/spatialService'
 import { buildRegistry, LUMBER_CAMP, WOOD } from '../../content'
+import { plainGrassTile } from '../../test/board'
 import { hashValue } from '../../utils/hash'
 import type { GameState } from '../../types/state'
 import type { Intent } from '../../types/intents'
 
 const registry = buildRegistry()
-const steps = createTickSteps(registry)
+const steps = createTickSteps(registry, createSpatialService())
 
 const woodOf = (s: GameState): number => s.world.city.resources[WOOD].amount
 const campsOf = (s: GameState): number => s.world.city.entities.length
+const invOf = (s: GameState): number => s.world.city.inventory[LUMBER_CAMP] ?? 0
 const taps = (n: number): Intent[] => Array.from({ length: n }, () => ({ type: 'tap' }))
 const buy: Intent = { type: 'buyBuilding', defId: LUMBER_CAMP }
+const placeAtGrass = (s: GameState): Intent => {
+  const { x, y } = plainGrassTile(s.world.city.map)
+  return { type: 'placeBuilding', defId: LUMBER_CAMP, x, y }
+}
 
 // Intents apply at dt=0 (as the live dispatcher does); time advances at dt=1.
 const applyIntents = (s: GameState, intents: Intent[]): GameState =>
@@ -20,7 +27,7 @@ const applyIntents = (s: GameState, intents: Intent[]): GameState =>
 const tick = (s: GameState): GameState => simulate(s, [], 1, steps).state
 
 describe('headless simulation (given state + intents → next state)', () => {
-  it('runs the whole idle loop with no UI: gather → buy → produce', () => {
+  it('runs the whole idle loop with no UI: gather → buy → place → produce', () => {
     let s = createInitialState(registry, 123)
     expect(woodOf(s)).toBe(0)
 
@@ -29,9 +36,14 @@ describe('headless simulation (given state + intents → next state)', () => {
 
     s = applyIntents(s, [buy])
     expect(woodOf(s)).toBe(0) // spent 25
-    expect(campsOf(s)).toBe(1)
+    expect(invOf(s)).toBe(1) // in inventory, not yet placed
+    expect(campsOf(s)).toBe(0)
 
-    // Passive income: each production tick adds 1 Wood.
+    s = applyIntents(s, [placeAtGrass(s)])
+    expect(invOf(s)).toBe(0) // consumed from inventory
+    expect(campsOf(s)).toBe(1) // now on the board
+
+    // Passive income: each production tick adds 1 Wood (base rate on plain grass).
     s = tick(s)
     expect(woodOf(s)).toBe(1)
     s = tick(s)
@@ -53,13 +65,14 @@ describe('structural sharing (D2)', () => {
     let s = createInitialState(registry, 1)
     s = applyIntents(s, taps(25))
     s = applyIntents(s, [buy])
+    s = applyIntents(s, [placeAtGrass(s)])
 
     const before = s
     const after = tick(before)
 
     expect(after).not.toBe(before)
     expect(after.meta).toBe(before.meta) // meta untouched → same ref
-    expect(after.world.city.entities).toBe(before.world.city.entities) // no build → same array ref
+    expect(after.world.city.entities).toBe(before.world.city.entities) // no placement → same array ref
     expect(after.world.city.resources).not.toBe(before.world.city.resources) // wood changed → new ref
   })
 })
@@ -69,6 +82,7 @@ describe('determinism replay (R7)', () => {
     let s = createInitialState(registry, seed)
     s = applyIntents(s, taps(25))
     s = applyIntents(s, [buy])
+    s = applyIntents(s, [placeAtGrass(s)])
     for (let i = 0; i < 10; i++) s = tick(s)
     return s
   }

@@ -3,12 +3,15 @@ import { addResource, canAfford, spend } from './economy'
 import type { CityState } from '../../types/state'
 
 const city = (): CityState => ({
+  map: { width: 1, height: 1, tiles: ['grass'] },
   resources: {
     wood: { amount: 50, cap: 100 },
     stone: { amount: 10, cap: 100 },
   },
   entities: [],
+  inventory: {},
   nextEntityId: 1,
+  undo: [],
   rng: { seed: 1, cursor: 0 },
 })
 

@@ -1,17 +1,19 @@
-// Production system (§3.4): each producer converts its inputs to outputs at a
-// rate shaped by the modifier stack. In M1 the only producer is the Lumber Camp,
-// which has no inputs and runs at its base rate (staffing + forest adjacency
-// modifiers arrive in M2). Every rate still flows through `applyModifiers` — the
-// seam is used now so features slot in as new modifier *sources*, not formula
-// edits (D4).
+// Production system (§3.4): each producer converts inputs to outputs at a rate
+// shaped by the modifier stack. In M2 the Lumber Camp gains its first real
+// modifier source — forest adjacency (systems/placement/adjacency) — so *where*
+// it sits changes what it makes. The base rate still flows through
+// `applyModifiers` exactly as in M1; adjacency arrives as new modifier *sources*,
+// not as a formula edit. That is the whole point of the D4 stack.
 //
 // Returns the next city plus the resource-produced events, so the caller (the
 // tick pipeline) can emit them for subscribers. Pure over CityState.
 
-import type { CityState } from '../../types/state'
+import type { CityState, EntityState } from '../../types/state'
 import type { ContentRegistry } from '../../engine/registry/registry'
+import type { SpatialService } from '../../engine/spatial/spatialService'
 import type { ResourceProducedEvent } from '../../types/events'
 import { applyModifiers, type Modifier } from '../../engine/modifiers/modifierStack'
+import { adjacencyModifiers } from '../placement/adjacency'
 import { addResource } from '../economy/economy'
 
 export interface ProductionResult {
@@ -19,37 +21,65 @@ export interface ProductionResult {
   readonly events: readonly ResourceProducedEvent[]
 }
 
+/** One output's base and effective (post-modifier) per-second rate, with its causes. */
+export interface OutputBreakdown {
+  readonly resourceId: string
+  readonly base: number
+  readonly effective: number
+  readonly modifiers: readonly Modifier[]
+}
+
+/**
+ * The per-second production breakdown for one placed entity: for each producer
+ * output, its base rate, the modifiers acting on it (adjacency in M2), and the
+ * effective rate through the stack. The single source for both what production
+ * applies and the "why is this number" panel — they can never drift.
+ */
+export function entityProduction(
+  entity: EntityState,
+  city: CityState,
+  registry: ContentRegistry,
+  spatial: SpatialService,
+): OutputBreakdown[] {
+  const def = registry.findBuilding(entity.defId)
+  if (!def) return []
+
+  const modifiers = adjacencyModifiers(entity, city, registry, spatial)
+  const out: OutputBreakdown[] = []
+  for (const component of def.components) {
+    if (component.kind !== 'producer') continue
+    for (const output of component.outputs) {
+      out.push({
+        resourceId: output.resourceId,
+        base: output.ratePerSec,
+        effective: applyModifiers(output.ratePerSec, modifiers),
+        modifiers,
+      })
+    }
+  }
+  return out
+}
+
 /**
  * Advance production by `dt` seconds: for every producer entity, compute each
- * output's effective amount through the modifier stack and apply it to the
- * ledger (respecting caps). M1 has no adjacency/tech, so the modifier set is
- * empty and effective rate === base rate — but the code path is the real one.
+ * output's effective rate through the modifier stack (base + forest adjacency in
+ * M2) and apply the amount to the ledger, respecting caps.
  */
 export function resolveProduction(
   city: CityState,
   dt: number,
   registry: ContentRegistry,
+  spatial: SpatialService,
 ): ProductionResult {
   let next = city
   const events: ResourceProducedEvent[] = []
 
   for (const entity of city.entities) {
-    const def = registry.findBuilding(entity.defId)
-    if (!def) continue
-
-    for (const component of def.components) {
-      if (component.kind !== 'producer') continue
-
-      for (const output of component.outputs) {
-        // No modifier sources in M1; the stack still governs the number (D4).
-        const modifiers: readonly Modifier[] = []
-        const effectiveRate = applyModifiers(output.ratePerSec, modifiers)
-        const amount = effectiveRate * dt
-        if (amount === 0) continue
-
-        next = addResource(next, output.resourceId, amount)
-        events.push({ type: 'resourceProduced', resourceId: output.resourceId, amount })
-      }
+    for (const { resourceId, effective } of entityProduction(entity, city, registry, spatial)) {
+      const amount = effective * dt
+      if (amount === 0) continue
+      next = addResource(next, resourceId, amount)
+      events.push({ type: 'resourceProduced', resourceId, amount })
     }
   }
 
@@ -58,24 +88,19 @@ export function resolveProduction(
 
 /**
  * Derived, not stored (§5.4): the current net production rate per second for each
- * resource, computed through the same modifier stack production uses. Powers the
- * HUD's rate arrows and the "why is this number" breakdown later. Recomputing
- * guarantees the displayed rate can never drift from what production applies.
+ * resource, computed through the same modifier stack production uses (so the HUD's
+ * rate arrows can never drift from what production applies). Recomputes adjacency
+ * from live placement.
  */
 export function productionRates(
   city: CityState,
   registry: ContentRegistry,
+  spatial: SpatialService,
 ): Readonly<Record<string, number>> {
   const rates: Record<string, number> = {}
   for (const entity of city.entities) {
-    const def = registry.findBuilding(entity.defId)
-    if (!def) continue
-    for (const component of def.components) {
-      if (component.kind !== 'producer') continue
-      for (const output of component.outputs) {
-        const rate = applyModifiers(output.ratePerSec, [])
-        rates[output.resourceId] = (rates[output.resourceId] ?? 0) + rate
-      }
+    for (const { resourceId, effective } of entityProduction(entity, city, registry, spatial)) {
+      rates[resourceId] = (rates[resourceId] ?? 0) + effective
     }
   }
   return rates
