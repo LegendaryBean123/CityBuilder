@@ -40,9 +40,9 @@ export interface TerrainAdjacencyBonus {
 
 /**
  * Composition over inheritance (§1.3): a building is a bag of components, not a
- * subclass. For M1 the only component is Producer. New behaviours (Consumer,
- * Housing, Workforce…) arrive as new component types + systems, never by editing
- * this one.
+ * subclass. M1 shipped Producer; M3 adds Workforce (staffable slots) and Housing
+ * (population capacity). New behaviours arrive as new component types + systems,
+ * never by editing an existing one.
  */
 export interface ProducerComponent {
   readonly kind: 'producer'
@@ -50,7 +50,31 @@ export interface ProducerComponent {
   readonly outputs: ReadonlyArray<{ readonly resourceId: string; readonly ratePerSec: number }>
 }
 
-export type BuildingComponent = ProducerComponent
+/**
+ * Staffable slots (M3). A building with a Workforce component produces in
+ * proportion to how many of its `capacity` slots are filled — linear to the cap
+ * (P1). The staffing effectiveness is applied as a `type:'staffing'` modifier
+ * source (not bespoke math), so it composes through the D4 stack with adjacency.
+ * A producer *without* this component runs at base rate (always on).
+ */
+export interface WorkforceComponent {
+  readonly kind: 'workforce'
+  /** Maximum workers this building employs. Full staffing ⇒ base (100%) output. */
+  readonly capacity: number
+}
+
+/**
+ * Population capacity (M3). Houses provide the housing that caps sustainable
+ * population; the citizens system sums this across placed buildings. Pure data —
+ * "how many people can live here", read generically (no `if (id === 'house')`).
+ */
+export interface HousingComponent {
+  readonly kind: 'housing'
+  /** Population slots this building contributes to the city's housing capacity. */
+  readonly capacity: number
+}
+
+export type BuildingComponent = ProducerComponent | WorkforceComponent | HousingComponent
 
 /** A building *kind*. Its recipe/behaviour lives entirely in data (D6). */
 export interface BuildingDef {

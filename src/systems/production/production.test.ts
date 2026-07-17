@@ -8,7 +8,8 @@ const registry = buildRegistry()
 const spatial = createSpatialService()
 
 // An all-grass strip so camps run at base rate (no forest adjacency): camp i sits
-// at (i, 0). Tests here assert base production; adjacency has its own suite.
+// at (i, 0). Camps are fully staffed (workforce cap 2) so these tests isolate base
+// production; staffing scaling has its own suite. Tests here assert base production.
 const cityWithCamps = (n: number, woodCap = 1000): CityState => ({
   map: { width: 8, height: 1, tiles: Array<string>(8).fill('grass') },
   resources: { [WOOD]: { amount: 0, cap: woodCap } },
@@ -16,8 +17,11 @@ const cityWithCamps = (n: number, woodCap = 1000): CityState => ({
     id: `e${i + 1}`,
     defId: LUMBER_CAMP,
     position: { x: i, y: 0 },
+    workers: 2,
   })),
   inventory: {},
+  population: n * 2,
+  growth: 0,
   nextEntityId: n + 1,
   undo: [],
   rng: { seed: 1, cursor: 0 },

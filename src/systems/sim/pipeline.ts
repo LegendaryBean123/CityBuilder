@@ -22,6 +22,7 @@ import { buyBuilding } from '../construction/construction'
 import { placeBuilding, moveBuilding, removeBuilding, undoSpatial } from '../placement/placement'
 import { resolveProduction } from '../production/production'
 import { generateMap, BOARD_WIDTH, BOARD_HEIGHT } from '../placement/mapGen'
+import { STARTING_POPULATION } from '../citizens/citizens'
 
 // [tuning] Manual tap yield (MVP: +1 Wood, no cooldown → ~25 taps to first build).
 export const GATHER_AMOUNT = 1
@@ -45,6 +46,9 @@ export function createInitialCity(registry: ContentRegistry, seed: number): City
     resources: initialLedger(registry),
     entities: [],
     inventory: {},
+    // Founding citizens (M3): enough to staff the first producer before any House.
+    population: STARTING_POPULATION,
+    growth: 0,
     nextEntityId: 1,
     undo: [],
     rng,

@@ -94,6 +94,8 @@ export function GameScreen() {
         entities,
         inventory,
         resources: {},
+        population: 0,
+        growth: 0,
         nextEntityId: 0,
         undo: [],
         rng: { seed: 0, cursor: 0 },

@@ -18,6 +18,8 @@ import { createInitialCity } from '../../systems/sim/pipeline'
 import { generateMap } from '../../systems/placement'
 import { inBounds } from '../../engine/spatial/grid'
 import { createRngState } from '../../engine/rng/rng'
+import { reconcileWorkers, workforceCapacity } from '../../systems/citizens/citizens'
+import { clamp } from '../../utils/math'
 
 /** Bump when the on-disk shape changes in a way tolerant loading can't absorb. */
 export const CURRENT_SAVE_VERSION = 1
@@ -102,6 +104,18 @@ function isValidEntity(e: unknown, map: MapState, registry: ContentRegistry): e 
 }
 
 /**
+ * Clamp a saved worker count to the building's actual workforce capacity (M3): an
+ * older save (no workers), a corrupt count, or a def whose capacity shrank all
+ * default sanely rather than orphaning staffing. Population is reconciled after
+ * hydrate so the pool invariant (Σ workers ≤ population) always holds.
+ */
+function hydrateWorkers(ent: EntityState, registry: ContentRegistry): number {
+  const cap = workforceCapacity(registry.findBuilding(ent.defId))
+  const saved = typeof ent.workers === 'number' ? Math.floor(ent.workers) : 0
+  return clamp(saved, 0, cap)
+}
+
+/**
  * Rebuild a well-formed GameState from possibly-partial saved data: fill missing
  * fields with defaults, ensure every catalog resource has a ledger row (missing →
  * 0 at its cap), regenerate the board if it's absent/corrupt, keep only entities
@@ -151,21 +165,31 @@ export function hydrateState(
   }
 
   // Entities: keep only those on valid tiles; refund any stray one to inventory.
+  // Staffing is clamped to the def's capacity (older saves default to 0 workers).
   const entities: EntityState[] = []
   const savedEntities = Array.isArray(savedCity.entities) ? savedCity.entities : []
   for (const e of savedEntities) {
-    if (isValidEntity(e, map, registry)) entities.push(e)
+    if (isValidEntity(e, map, registry)) entities.push({ ...e, workers: hydrateWorkers(e, registry) })
     else if (e && typeof e === 'object' && typeof (e as EntityState).defId === 'string') {
       const defId = (e as EntityState).defId
       if (registry.findBuilding(defId)) inventory[defId] = (inventory[defId] ?? 0) + 1
     }
   }
 
-  const city: CityState = {
+  // Population (M3): default to the founder count for pre-M3 saves; a saved value
+  // is respected. Growth accumulator resets to 0 (a transient mid-progress value).
+  const population =
+    typeof savedCity.population === 'number' && savedCity.population >= 0
+      ? Math.floor(savedCity.population)
+      : defaults.population
+
+  const hydrated: CityState = {
     map,
     resources: ledger,
     entities,
     inventory,
+    population,
+    growth: typeof savedCity.growth === 'number' ? savedCity.growth : 0,
     nextEntityId:
       typeof savedCity.nextEntityId === 'number' ? savedCity.nextEntityId : defaults.nextEntityId,
     // Undo history is part of saved state (D5) and round-trips losslessly for a
@@ -178,6 +202,8 @@ export function hydrateState(
   return {
     tick: typeof raw.tick === 'number' ? raw.tick : 0,
     meta: { settings: {} },
-    world: { city },
+    // Reconcile so a hydrated city never has more workers assigned than citizens
+    // (e.g. a save whose population field was tampered/lowered).
+    world: { city: reconcileWorkers(hydrated) },
   }
 }

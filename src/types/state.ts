@@ -49,6 +49,13 @@ export interface EntityState {
   readonly id: string
   readonly defId: string
   readonly position: GridPosition
+  /**
+   * Assigned workers (M3), 0..the def's workforce capacity. Co-located with the
+   * building so removal frees its workers automatically (the derived `assigned`
+   * count sums this) and spatial undo restores staffing exactly. 0 for buildings
+   * with no workforce component (houses) or an unstaffed producer.
+   */
+  readonly workers: number
 }
 
 /** Unplaced buildings: how many of each def the player owns, waiting to be placed. */
@@ -80,6 +87,19 @@ export interface CityState {
   readonly entities: ReadonlyArray<EntityState>
   /** Bought-but-unplaced buildings, by def id (§3.6). */
   readonly inventory: Inventory
+  /**
+   * Total citizens (M3): an aggregate integer pool, not individual sims (GDD §44).
+   * `assigned` (= Σ entity.workers) and `idle` (= population − assigned) are
+   * *derived*, never stored. Grows/declines on food + housing via the citizens
+   * system; never falls below the housing-derived floor (D12, no death spiral).
+   */
+  readonly population: number
+  /**
+   * Growth accumulator (M3): a signed float that integrates food/housing pressure.
+   * Crossing +GROWTH_SECONDS adds a citizen; crossing −DECLINE_SECONDS removes one.
+   * Kept separate from `population` so the count stays a clean integer for staffing.
+   */
+  readonly growth: number
   /** Monotonic counter for deterministic entity IDs (never Math.random/uuid). */
   readonly nextEntityId: number
   /** Bounded stack of reversible spatial ops, newest last (D5). */

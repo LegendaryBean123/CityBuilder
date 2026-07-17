@@ -7,7 +7,8 @@ import { buildRegistry, LUMBER_CAMP, WOOD, FOREST, GRASS } from '../../content'
 import type { CityState, EntityState } from '../../types/state'
 
 const registry = buildRegistry()
-const camp: EntityState = { id: 'e1', defId: LUMBER_CAMP, position: { x: 1, y: 1 } }
+// Fully staffed so these tests isolate *adjacency*, not staffing (workforce cap 2).
+const camp: EntityState = { id: 'e1', defId: LUMBER_CAMP, position: { x: 1, y: 1 }, workers: 2 }
 
 // A 3×3 board with the centre (1,1) surrounded on all four sides by forest, so a
 // camp there sees 4 forests (+40%). `forests` toggles the four cross tiles.
@@ -22,6 +23,8 @@ const cityWith = (crossForests: boolean): CityState => {
     resources: { [WOOD]: { amount: 0, cap: 1000 } },
     entities: [camp],
     inventory: {},
+    population: 2,
+    growth: 0,
     nextEntityId: 2,
     undo: [],
     rng: { seed: 1, cursor: 0 },

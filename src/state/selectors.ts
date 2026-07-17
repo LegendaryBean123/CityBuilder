@@ -10,6 +10,7 @@ import {
   type OutputBreakdown,
 } from '../systems/production/production'
 import { canPlace, canMove, type Placeability } from '../systems/placement'
+import { workforceCapacity } from '../systems/citizens/citizens'
 import { registry, spatial } from './runtime'
 import type { CityState, EntityState, Inventory, MapState } from '../types/state'
 import type { GameStoreState } from './stores/gameStore'
@@ -113,7 +114,10 @@ export function placementPreview(
   y: number,
 ): PlacementPreview {
   const placeability = canPlace(city, defId, x, y, registry, spatial)
-  const hypothetical: EntityState = { id: '__preview__', defId, position: { x, y } }
+  // Forecast at *full* staffing so the preview shows the building's rated output +
+  // adjacency (a just-placed building has 0 workers, which would read as 0 — M3).
+  const workers = workforceCapacity(registry.findBuilding(defId))
+  const hypothetical: EntityState = { id: '__preview__', defId, position: { x, y }, workers }
   return { placeability, forecast: entityProduction(hypothetical, city, registry, spatial) }
 }
 
