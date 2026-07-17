@@ -9,7 +9,7 @@
 // reverses the last spatial op (D5).
 
 import { useEffect, useMemo, useState } from 'react'
-import { LUMBER_CAMP, WOOD } from '../content'
+import { FOOD, STONE, WOOD } from '../content'
 import { dispatchIntent } from '../state/dispatch'
 import { initGame, stopGame } from '../state/init'
 import { registry } from '../state/runtime'
@@ -19,8 +19,13 @@ import {
   placementPreview,
   selectCanAffordBuilding,
   selectEntities,
+  selectHasStaffableWork,
+  selectHousingCapacity,
+  selectIdleCitizens,
   selectInventory,
   selectMap,
+  selectOpenJobs,
+  selectPopulation,
   selectResourceAmount,
   selectResourceCap,
   selectResourceRate,
@@ -31,21 +36,56 @@ import { useUiStore } from '../state/stores/uiStore'
 import { ADJACENCY_MODIFIER_TYPE } from '../systems/placement'
 import { ActionButton } from '../ui/components/ActionButton'
 import { BoardGrid, type BoardTileView } from '../ui/components/BoardGrid'
+import { CitizenBar } from '../ui/components/CitizenBar'
+import { IdlePrompt } from '../ui/components/IdlePrompt'
 import { InventoryTray, type InventoryItemView } from '../ui/components/InventoryTray'
 import { ResourceReadout } from '../ui/components/ResourceReadout'
 import { SelectionPanel, type ProductionLineView } from '../ui/components/SelectionPanel'
 import type { CityState } from '../types/state'
+import type { BuildingDef } from '../types/content'
 import { formatNumber } from '../utils/format'
 import { toIndex } from '../engine/spatial/grid'
 
-const lumberCampCost = registry.getBuilding(LUMBER_CAMP).cost[WOOD]
 const resourceName = (id: string): string => registry.findResource(id)?.name ?? id
+
+// The buyable catalog (data-driven — new buildings appear here with no code change).
+const buyable = registry.allBuildings()
+const formatCost = (cost: Readonly<Record<string, number>>): string =>
+  Object.entries(cost)
+    .map(([id, amount]) => `${amount} ${resourceName(id)}`)
+    .join(', ')
+
+// The three headline resources shown in the HUD (M3).
+const HUD_RESOURCES = [WOOD, FOOD, STONE] as const
 
 /** Sum of adjacency-% modifiers on an output (for the "+40%" ghost/panel label). */
 function adjacencyPercent(modifiers: readonly { type: string; value: number }[]): number {
   return modifiers
     .filter((m) => m.type === ADJACENCY_MODIFIER_TYPE)
     .reduce((sum, m) => sum + m.value, 0)
+}
+
+/** One HUD resource tile — its own primitive subscriptions, so only it re-renders. */
+function HudResource({ resourceId }: { readonly resourceId: string }) {
+  const amount = useGameStore(selectResourceAmount(resourceId))
+  const rate = useGameStore(selectResourceRate(resourceId))
+  const cap = useGameStore(selectResourceCap(resourceId))
+  return (
+    <ResourceReadout name={resourceName(resourceId)} amount={amount} ratePerSec={rate} cap={cap} />
+  )
+}
+
+/** A buy button that enables/disables on its own affordability subscription. */
+function BuyButton({ def }: { readonly def: BuildingDef }) {
+  const canAfford = useGameStore(selectCanAffordBuilding(def.id))
+  return (
+    <ActionButton
+      label={`Buy ${def.name} (${formatCost(def.cost)})`}
+      variant="secondary"
+      disabled={!canAfford}
+      onClick={() => dispatchIntent({ type: 'buyBuilding', defId: def.id })}
+    />
+  )
 }
 
 export function GameScreen() {
@@ -60,11 +100,12 @@ export function GameScreen() {
     }
   }, [])
 
-  // HUD / economy (primitive subscriptions → re-render only when the number changes).
-  const wood = useGameStore(selectResourceAmount(WOOD))
-  const woodRate = useGameStore(selectResourceRate(WOOD))
-  const woodCap = useGameStore(selectResourceCap(WOOD))
-  const canAfford = useGameStore(selectCanAffordBuilding(LUMBER_CAMP))
+  // Citizen pool (primitive subscriptions → re-render only when the number changes).
+  const population = useGameStore(selectPopulation)
+  const idle = useGameStore(selectIdleCitizens)
+  const housing = useGameStore(selectHousingCapacity)
+  const openJobs = useGameStore(selectOpenJobs)
+  const hasStaffableWork = useGameStore(selectHasStaffableWork)
 
   // Board branches (stable refs across ticks; change only on placement — D2).
   const map = useGameStore(selectMap)
@@ -162,6 +203,19 @@ export function GameScreen() {
     count,
   }))
 
+  // "Welcome back" summary line: net resource changes + population delta while away.
+  const welcomeBackSummary = useMemo(() => {
+    if (!welcomeBack) return null
+    const parts = Object.entries(welcomeBack.gained)
+      .filter(([, v]) => Math.abs(v) >= 0.5)
+      .map(([id, v]) => `${v > 0 ? '+' : ''}${formatNumber(Math.floor(v))} ${resourceName(id)}`)
+    if (welcomeBack.populationDelta !== 0) {
+      const d = welcomeBack.populationDelta
+      parts.push(`${d > 0 ? '+' : ''}${d} ${Math.abs(d) === 1 ? 'citizen' : 'citizens'}`)
+    }
+    return parts.length > 0 ? `${parts.join(', ')} while away.` : null
+  }, [welcomeBack])
+
   const selectedInfo = selectedEntityId ? entityInfo(boardCity, selectedEntityId) : null
   const productionLines: ProductionLineView[] =
     selectedInfo?.production.map((o) => ({
@@ -178,16 +232,14 @@ export function GameScreen() {
       <header>
         <h1 className="text-2xl font-bold text-white">Idle City Builder</h1>
         <p className="text-sm text-slate-400">
-          Gather, buy a camp, then place it next to forest — location changes output.
+          Gather, buy, place next to good terrain, then staff it — location and labour both change
+          output.
         </p>
       </header>
 
-      {welcomeBack && (welcomeBack.gained[WOOD] ?? 0) > 0 && (
+      {welcomeBack && welcomeBack.ticks > 0 && (
         <div className="flex items-center justify-between rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-300 ring-1 ring-emerald-500/30">
-          <span>
-            Welcome back! +{formatNumber(Math.floor(welcomeBack.gained[WOOD] ?? 0))} Wood while
-            away.
-          </span>
+          <span>Welcome back! {welcomeBackSummary ?? 'Nothing changed while away.'}</span>
           <button
             type="button"
             onClick={dismissWelcomeBack}
@@ -199,16 +251,18 @@ export function GameScreen() {
         </div>
       )}
 
-      <ResourceReadout name="Wood" amount={wood} ratePerSec={woodRate} cap={woodCap} />
+      <div className="grid grid-cols-3 gap-3">
+        {HUD_RESOURCES.map((id) => (
+          <HudResource key={id} resourceId={id} />
+        ))}
+      </div>
+
+      <CitizenBar population={population} idle={idle} housingCapacity={housing} />
+
+      {hasStaffableWork && <IdlePrompt idle={idle} openJobs={openJobs} />}
 
       <div className="flex flex-wrap gap-3">
         <ActionButton label="Gather Wood (+1)" onClick={() => dispatchIntent({ type: 'tap' })} />
-        <ActionButton
-          label={`Buy Lumber Camp (${lumberCampCost} Wood)`}
-          variant="secondary"
-          disabled={!canAfford}
-          onClick={() => dispatchIntent({ type: 'buyBuilding', defId: LUMBER_CAMP })}
-        />
         <ActionButton
           label={`Undo${undoDepth > 0 ? ` (${undoDepth})` : ''}`}
           variant="secondary"
@@ -218,6 +272,12 @@ export function GameScreen() {
             clearMode()
           }}
         />
+      </div>
+
+      <div className="flex flex-wrap gap-3">
+        {buyable.map((def) => (
+          <BuyButton key={def.id} def={def} />
+        ))}
       </div>
 
       <InventoryTray
@@ -244,6 +304,19 @@ export function GameScreen() {
           position={selectedInfo.entity.position}
           terrain={selectedInfo.terrain}
           production={productionLines}
+          staffing={
+            selectedInfo.workerCapacity > 0
+              ? {
+                  workers: selectedInfo.workers,
+                  capacity: selectedInfo.workerCapacity,
+                  canAssign: idle > 0,
+                  onAssign: () =>
+                    dispatchIntent({ type: 'assignWorker', entityId: selectedInfo.entity.id }),
+                  onUnassign: () =>
+                    dispatchIntent({ type: 'unassignWorker', entityId: selectedInfo.entity.id }),
+                }
+              : null
+          }
           moving={mode.kind === 'moving' && mode.entityId === selectedInfo.entity.id}
           onMove={() => armMove(selectedInfo.entity.id)}
           onRemove={() => {

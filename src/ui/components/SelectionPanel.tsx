@@ -13,11 +13,23 @@ export interface ProductionLineView {
   readonly bonuses: ReadonlyArray<{ readonly label: string; readonly percent: number }>
 }
 
+/** Staffing controls for a staffable building (M3). Absent → the building has no worker slots. */
+export interface StaffingView {
+  readonly workers: number
+  readonly capacity: number
+  /** Whether an idle citizen is available to fill the next slot (disables + when false). */
+  readonly canAssign: boolean
+  readonly onAssign: () => void
+  readonly onUnassign: () => void
+}
+
 export interface SelectionPanelProps {
   readonly name: string
   readonly position: { readonly x: number; readonly y: number }
   readonly terrain: string | undefined
   readonly production: ReadonlyArray<ProductionLineView>
+  /** Staffing controls, or null for a building with no workforce (e.g. a House). */
+  readonly staffing: StaffingView | null
   readonly moving: boolean
   readonly onMove: () => void
   readonly onRemove: () => void
@@ -29,6 +41,7 @@ export function SelectionPanel({
   position,
   terrain,
   production,
+  staffing,
   moving,
   onMove,
   onRemove,
@@ -79,6 +92,37 @@ export function SelectionPanel({
           )
         })}
       </div>
+
+      {staffing && (
+        <div className="mt-3 flex items-center justify-between rounded-lg bg-slate-900/50 px-3 py-2">
+          <span className="text-sm text-slate-300">
+            Workers{' '}
+            <span className="tabular-nums font-semibold text-slate-100">
+              {staffing.workers}/{staffing.capacity}
+            </span>
+          </span>
+          <div className="flex gap-1">
+            <button
+              type="button"
+              onClick={staffing.onUnassign}
+              disabled={staffing.workers === 0}
+              aria-label="Unassign worker"
+              className="h-8 w-8 rounded-lg bg-slate-700 text-lg font-bold text-slate-100 ring-1 ring-white/10 transition hover:bg-slate-600 disabled:opacity-40"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              onClick={staffing.onAssign}
+              disabled={!staffing.canAssign || staffing.workers >= staffing.capacity}
+              aria-label="Assign worker"
+              className="h-8 w-8 rounded-lg bg-emerald-500/80 text-lg font-bold text-white ring-1 ring-emerald-400/40 transition hover:bg-emerald-500 disabled:opacity-40"
+            >
+              +
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="mt-4 flex gap-2">
         <button

@@ -10,7 +10,17 @@ import {
   type OutputBreakdown,
 } from '../systems/production/production'
 import { canPlace, canMove, type Placeability } from '../systems/placement'
-import { workforceCapacity } from '../systems/citizens/citizens'
+import {
+  assignedCitizens,
+  hasStaffableWork,
+  housingCapacity,
+  idleCitizens,
+  jobCapacity,
+  openJobs,
+  workforceCapacity,
+} from '../systems/citizens/citizens'
+import { foodConsumptionRate } from '../systems/citizens/population'
+import { FOOD } from '../content'
 import { registry, spatial } from './runtime'
 import type { CityState, EntityState, Inventory, MapState } from '../types/state'
 import type { GameStoreState } from './stores/gameStore'
@@ -27,11 +37,18 @@ export const selectResourceCap =
   (s: GameStoreState): number =>
     s.game.world.city.resources[resourceId]?.cap ?? 0
 
-/** Net production rate per second for a resource (derived through the modifier stack). */
+/**
+ * Net production rate per second for a resource (derived through the modifier
+ * stack). For Food this subtracts citizen consumption, so the HUD shows the *net*
+ * flow (can be negative → a food deficit the player must fix).
+ */
 export const selectResourceRate =
   (resourceId: string) =>
-  (s: GameStoreState): number =>
-    productionRates(s.game.world.city, registry, spatial)[resourceId] ?? 0
+  (s: GameStoreState): number => {
+    const city = s.game.world.city
+    const production = productionRates(city, registry, spatial)[resourceId] ?? 0
+    return resourceId === FOOD ? production - foodConsumptionRate(city) : production
+  }
 
 /** How many of a given building the player owns. */
 export const selectBuildingCount =
@@ -71,6 +88,35 @@ export const selectEntityById =
   (s: GameStoreState): EntityState | undefined =>
     entityId ? s.game.world.city.entities.find((e) => e.id === entityId) : undefined
 
+// ── Citizen pool reads (M3) ──────────────────────────────────────────────────
+// Aggregate counts; assigned/idle/housing/jobs are all *derived* (never stored),
+// recomputed from the current placement + population.
+
+/** Total citizens (the aggregate pool). */
+export const selectPopulation = (s: GameStoreState): number => s.game.world.city.population
+
+/** Citizens not currently working — the actionable "idle" figure. */
+export const selectIdleCitizens = (s: GameStoreState): number => idleCitizens(s.game.world.city)
+
+/** Citizens currently assigned to buildings. */
+export const selectAssignedCitizens = (s: GameStoreState): number =>
+  assignedCitizens(s.game.world.city)
+
+/** Total housing capacity — the ceiling population grows toward. */
+export const selectHousingCapacity = (s: GameStoreState): number =>
+  housingCapacity(s.game.world.city, registry)
+
+/** Total staffable slots across the city. */
+export const selectJobCapacity = (s: GameStoreState): number =>
+  jobCapacity(s.game.world.city, registry)
+
+/** Unfilled job slots — an idle citizen has somewhere to go iff > 0. */
+export const selectOpenJobs = (s: GameStoreState): number => openJobs(s.game.world.city, registry)
+
+/** Whether to surface the idle-citizen prompt: idle citizens *and* open jobs both exist. */
+export const selectHasStaffableWork = (s: GameStoreState): boolean =>
+  hasStaffableWork(s.game.world.city, registry)
+
 // ── Derived board info (helpers, not store selectors) ────────────────────────
 // Pure over a CityState; they pull registry + the cached spatial service so the UI
 // and the sim compute placement/production the same way (one source of truth).
@@ -80,6 +126,9 @@ export interface EntityInfo {
   readonly name: string
   readonly terrain: string | undefined
   readonly production: readonly OutputBreakdown[]
+  /** Staffing (M3): assigned workers and the def's capacity. capacity 0 → not staffable. */
+  readonly workers: number
+  readonly workerCapacity: number
 }
 
 /** Everything the selection panel shows for one placed entity (§9.3 select→inspect). */
@@ -93,6 +142,8 @@ export function entityInfo(city: CityState, entityId: string): EntityInfo | null
     name: def?.name ?? entity.defId,
     terrain: index.terrainAt(entity.position.x, entity.position.y),
     production: entityProduction(entity, city, registry, spatial),
+    workers: entity.workers,
+    workerCapacity: workforceCapacity(def),
   }
 }
 

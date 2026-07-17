@@ -11,7 +11,6 @@ import {
   isIndexedDbAvailable,
 } from '../persistence/storage/indexedDbAdapter'
 import { createMemoryAdapter } from '../persistence/storage/memoryAdapter'
-import { WOOD } from '../content'
 import { startAutosave, stopAutosave } from './autosave'
 import { startGameLoop, stopGameLoop } from './gameLoop'
 import { PINNED_SEED, registry, tickSteps } from './runtime'
@@ -36,7 +35,7 @@ export async function initGame(adapter: StorageAdapter = defaultAdapter()): Prom
     const elapsedMs = Date.now() - loaded.savedAt
     const { state, summary } = computeOffline(loaded.state, elapsedMs, tickSteps)
     setGame(state)
-    if (summary.ticks > 0 && (summary.gained[WOOD] ?? 0) > 0) {
+    if (summary.ticks > 0) {
       useUiStore.getState().showWelcomeBack(summary)
     }
   }
