@@ -249,6 +249,8 @@ export function GameScreen() {
         terrain: map.tiles[toIndex(x, y, map.width)],
         entityId: ent?.id,
         marker: ent ? (registry.findBuilding(ent.defId)?.name.charAt(0) ?? '?') : undefined,
+        // "Working" = staffed (the ambient pulse cue). Unstaffed buildings sit quiet.
+        active: (ent?.workers ?? 0) > 0,
       })
     }
   }
