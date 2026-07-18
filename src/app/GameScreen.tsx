@@ -17,23 +17,29 @@ import {
   entityInfo,
   movePreview,
   placementPreview,
+  selectBoardMaxed,
+  selectBuildingUnlocked,
   selectCanAffordBuilding,
+  selectCanExpandLand,
   selectEntities,
   selectHasStaffableWork,
   selectHousingCapacity,
   selectIdleCitizens,
   selectInventory,
+  selectLandExpansionCostText,
   selectMap,
+  selectNextHintText,
   selectOpenJobs,
   selectPopulation,
   selectResourceAmount,
   selectResourceCap,
   selectResourceRate,
   selectUndoDepth,
+  selectUnmetRequirementsText,
 } from '../state/selectors'
 import { useGameStore } from '../state/stores/gameStore'
 import { useUiStore } from '../state/stores/uiStore'
-import { ADJACENCY_MODIFIER_TYPE } from '../systems/placement'
+import { ADJACENCY_MODIFIER_TYPE, MARKET_MODIFIER_TYPE } from '../systems/placement'
 import { ActionButton } from '../ui/components/ActionButton'
 import { BoardGrid, type BoardTileView } from '../ui/components/BoardGrid'
 import { CitizenBar } from '../ui/components/CitizenBar'
@@ -58,10 +64,14 @@ const formatCost = (cost: Readonly<Record<string, number>>): string =>
 // The three headline resources shown in the HUD (M3).
 const HUD_RESOURCES = [WOOD, FOOD, STONE] as const
 
-/** Sum of adjacency-% modifiers on an output (for the "+40%" ghost/panel label). */
-function adjacencyPercent(modifiers: readonly { type: string; value: number }[]): number {
+// The two spatial-bonus types (M4): terrain adjacency (D11) + the Market radius aura
+// (D14). Both are "where it sits" bonuses, summed for the ghost/panel location label.
+const LOCATION_BONUS_TYPES: readonly string[] = [ADJACENCY_MODIFIER_TYPE, MARKET_MODIFIER_TYPE]
+
+/** Sum of location-% modifiers (terrain + market) on an output — the "+40%" ghost/panel label. */
+function locationBonusPercent(modifiers: readonly { type: string; value: number }[]): number {
   return modifiers
-    .filter((m) => m.type === ADJACENCY_MODIFIER_TYPE)
+    .filter((m) => LOCATION_BONUS_TYPES.includes(m.type))
     .reduce((sum, m) => sum + m.value, 0)
 }
 
@@ -75,15 +85,47 @@ function HudResource({ resourceId }: { readonly resourceId: string }) {
   )
 }
 
-/** A buy button that enables/disables on its own affordability subscription. */
-function BuyButton({ def }: { readonly def: BuildingDef }) {
+/**
+ * One catalog entry (M4): a buy button when the building is unlocked, or a locked
+ * chip naming the data-driven requirement to meet. Each subscribes to its own
+ * unlock/affordability signals, so a row re-renders only when *its* gate flips.
+ */
+function BuildingCatalogRow({ def }: { readonly def: BuildingDef }) {
+  const unlocked = useGameStore(selectBuildingUnlocked(def.id))
   const canAfford = useGameStore(selectCanAffordBuilding(def.id))
+  const lockText = useGameStore(selectUnmetRequirementsText(def.id))
+
+  if (!unlocked) {
+    return (
+      <span
+        className="inline-flex items-center rounded-md bg-slate-800/60 px-3 py-2 text-sm text-slate-500 ring-1 ring-slate-700"
+        title={`Locked: ${lockText}`}
+      >
+        🔒 {def.name} — {lockText}
+      </span>
+    )
+  }
   return (
     <ActionButton
       label={`Buy ${def.name} (${formatCost(def.cost)})`}
       variant="secondary"
       disabled={!canAfford}
       onClick={() => dispatchIntent({ type: 'buyBuilding', defId: def.id })}
+    />
+  )
+}
+
+/** The land-expansion button (M4): grows the board a step, or shows "maxed". */
+function ExpandLandButton() {
+  const canExpand = useGameStore(selectCanExpandLand)
+  const maxed = useGameStore(selectBoardMaxed)
+  const costText = useGameStore(selectLandExpansionCostText)
+  return (
+    <ActionButton
+      label={maxed ? 'Land maxed' : `Expand Land (${costText ?? '—'})`}
+      variant="secondary"
+      disabled={!canExpand}
+      onClick={() => dispatchIntent({ type: 'expandLand' })}
     />
   )
 }
@@ -106,6 +148,10 @@ export function GameScreen() {
   const housing = useGameStore(selectHousingCapacity)
   const openJobs = useGameStore(selectOpenJobs)
   const hasStaffableWork = useGameStore(selectHasStaffableWork)
+
+  // "What should I do next?" — the contextual bottleneck hint (M4). A stable string,
+  // so this re-renders only when the advice changes, not every tick.
+  const nextHintText = useGameStore(selectNextHintText)
 
   // Board branches (stable refs across ticks; change only on placement — D2).
   const map = useGameStore(selectMap)
@@ -170,12 +216,12 @@ export function GameScreen() {
   if (hover && mode.kind === 'placing') {
     const p = placementPreview(boardCity, mode.defId, hover.x, hover.y)
     previewValid = p.placeability.ok
-    const pct = adjacencyPercent(p.forecast[0]?.modifiers ?? [])
+    const pct = locationBonusPercent(p.forecast[0]?.modifiers ?? [])
     previewLabel = pct > 0 ? `+${Math.round(pct * 100)}%` : undefined
   } else if (hover && mode.kind === 'moving') {
     const p = movePreview(boardCity, mode.entityId, hover.x, hover.y)
     previewValid = p.placeability.ok
-    const pct = adjacencyPercent(p.forecast[0]?.modifiers ?? [])
+    const pct = locationBonusPercent(p.forecast[0]?.modifiers ?? [])
     previewLabel = pct > 0 ? `+${Math.round(pct * 100)}%` : undefined
   }
 
@@ -223,8 +269,11 @@ export function GameScreen() {
       base: o.base,
       effective: o.effective,
       bonuses: o.modifiers
-        .filter((m) => m.type === ADJACENCY_MODIFIER_TYPE)
-        .map((m) => ({ label: m.source ?? 'adjacency', percent: m.value })),
+        .filter((m) => LOCATION_BONUS_TYPES.includes(m.type))
+        .map((m) => ({
+          label: m.type === MARKET_MODIFIER_TYPE ? 'market' : (m.source ?? 'adjacency'),
+          percent: m.value,
+        })),
     })) ?? []
 
   return (
@@ -259,10 +308,17 @@ export function GameScreen() {
 
       <CitizenBar population={population} idle={idle} housingCapacity={housing} />
 
+      {/* The "what should I do next?" bottleneck hint (M4) — always shown, updates dynamically. */}
+      <div className="flex items-center gap-2 rounded-lg bg-sky-500/10 px-4 py-2 text-sm text-sky-200 ring-1 ring-sky-500/25">
+        <span aria-hidden>💡</span>
+        <span>{nextHintText}</span>
+      </div>
+
       {hasStaffableWork && <IdlePrompt idle={idle} openJobs={openJobs} />}
 
       <div className="flex flex-wrap gap-3">
         <ActionButton label="Gather Wood (+1)" onClick={() => dispatchIntent({ type: 'tap' })} />
+        <ExpandLandButton />
         <ActionButton
           label={`Undo${undoDepth > 0 ? ` (${undoDepth})` : ''}`}
           variant="secondary"
@@ -276,7 +332,7 @@ export function GameScreen() {
 
       <div className="flex flex-wrap gap-3">
         {buyable.map((def) => (
-          <BuyButton key={def.id} def={def} />
+          <BuildingCatalogRow key={def.id} def={def} />
         ))}
       </div>
 

@@ -13,6 +13,14 @@ export const LUMBER_CAMP = 'lumber_camp'
 export const FARM = 'farm'
 export const HOUSE = 'house'
 export const QUARRY = 'quarry'
+export const MARKET = 'market'
+
+// [tuning] Unlock gates (M4, R5) — the milestone cadence, authored as data on the
+// defs below. Quarry appears once you've built a few things; the Market is the
+// reward for a growing population. Non-sticky (derived), so lowering below a gate
+// re-locks the *buy* option (the placed building stays) — legible and recoverable.
+const QUARRY_UNLOCK_BUILDINGS = 3
+const MARKET_UNLOCK_POPULATION = 8
 
 // [tuning] Shared worker-slot count for the M3 producers. Two slots per building
 // makes partial staffing (50%) a visible, forgiving state (P1) without deep micro.
@@ -80,5 +88,26 @@ export const buildings: ReadonlyArray<BuildingDef> = [
     // Rock adjacency reuses the M2 terrain-adjacency seam (D11): +10% Stone per
     // orthogonally-adjacent rock node, so where you sink a Quarry matters too.
     adjacencyBonuses: [{ terrain: ROCK, percentPerTile: 0.1 }],
+    // Unlocks once the player has placed a few buildings (R5) — the first taste of
+    // the milestone cadence, driving them toward Stone and, later, the Market.
+    requires: [{ kind: 'buildingCount', min: QUARRY_UNLOCK_BUILDINGS }],
+  },
+  {
+    id: MARKET,
+    name: 'Market',
+    // [tuning] Costs Wood + Stone, so the Market pulls the player through the Quarry
+    // → Stone economy first. The second, higher rung of the buy cadence.
+    cost: { [WOOD]: 60, [STONE]: 20 },
+    // The Market is the SECOND adjacency rule (M4, D14): a radius aura that boosts
+    // every producer within 2 tiles by +15%, applied as a `type:'market'` modifier
+    // source. It employs no one and produces nothing itself — its whole cost is a
+    // board tile and the placement puzzle of centring it over your producers, which
+    // is exactly the "Rearrange" pull the retention loop wants.
+    // [tuning] radius 2 (a 5×5 footprint) and +15% chosen to reward good centring
+    // without a single market blanketing a small board.
+    components: [{ kind: 'service_aura', radius: 2, percent: 0.15 }],
+    // Unlocks at population 8 (R5) — the reward for the growth loop, and the reason
+    // it needs Farms + Houses first.
+    requires: [{ kind: 'population', min: MARKET_UNLOCK_POPULATION }],
   },
 ]

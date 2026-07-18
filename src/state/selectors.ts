@@ -20,6 +20,9 @@ import {
   workforceCapacity,
 } from '../systems/citizens/citizens'
 import { foodConsumptionRate } from '../systems/citizens/population'
+import { isBuildingUnlocked, unmetRequirements } from '../systems/unlocks/unlocks'
+import { canExpandLand, isBoardMaxed, landExpansionCost } from '../systems/placement/land'
+import { nextHint } from '../systems/advisor/advisor'
 import { FOOD } from '../content'
 import { registry, spatial } from './runtime'
 import type { CityState, EntityState, Inventory, MapState } from '../types/state'
@@ -116,6 +119,43 @@ export const selectOpenJobs = (s: GameStoreState): number => openJobs(s.game.wor
 /** Whether to surface the idle-citizen prompt: idle citizens *and* open jobs both exist. */
 export const selectHasStaffableWork = (s: GameStoreState): boolean =>
   hasStaffableWork(s.game.world.city, registry)
+
+// ── Unlocks & land expansion (M4) ────────────────────────────────────────────
+// All derived (no stored unlocked-set): a gate is a pure function of current state.
+// Selectors return primitives so a row re-renders only when its gate/cost crosses.
+
+/** Whether a building is currently unlocked (its data-driven requirements are met). */
+export const selectBuildingUnlocked =
+  (defId: string) =>
+  (s: GameStoreState): boolean =>
+    isBuildingUnlocked(defId, s.game.world.city, registry)
+
+/** The unmet unlock requirements for a locked building, as one "🔒 …" label (empty when unlocked). */
+export const selectUnmetRequirementsText =
+  (defId: string) =>
+  (s: GameStoreState): string =>
+    unmetRequirements(defId, s.game.world.city, registry).join(' · ')
+
+/** Whether the player can expand the board right now (not maxed and affordable). */
+export const selectCanExpandLand = (s: GameStoreState): boolean => canExpandLand(s.game.world.city)
+
+/** Whether the board has reached its maximum size (no further expansion possible). */
+export const selectBoardMaxed = (s: GameStoreState): boolean => isBoardMaxed(s.game.world.city)
+
+/** The next land-expansion cost as a display string, or null when the board is maxed. */
+export const selectLandExpansionCostText = (s: GameStoreState): string | null => {
+  const cost = landExpansionCost(s.game.world.city)
+  if (!cost) return null
+  return Object.entries(cost)
+    .map(([id, amount]) => `${amount} ${registry.findResource(id)?.name ?? id}`)
+    .join(', ')
+}
+
+// ── "What should I do next?" advisor hint (M4) ───────────────────────────────
+
+/** The contextual next-action hint text (stable primitive → re-renders only when advice changes). */
+export const selectNextHintText = (s: GameStoreState): string =>
+  nextHint(s.game.world.city, registry, spatial).text
 
 // ── Derived board info (helpers, not store selectors) ────────────────────────
 // Pure over a CityState; they pull registry + the cached spatial service so the UI

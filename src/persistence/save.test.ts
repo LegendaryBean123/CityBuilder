@@ -70,6 +70,38 @@ describe('save safety', () => {
   })
 })
 
+describe('land expansion persistence (M4)', () => {
+  it('round-trips an expanded (larger-than-8×8) board losslessly, no migration', () => {
+    let s = playedState()
+    // Fund and expand the board twice, then keep playing a few ticks.
+    const c = s.world.city
+    s = {
+      ...s,
+      world: {
+        ...s.world,
+        city: {
+          ...c,
+          resources: {
+            ...c.resources,
+            wood: { amount: 100000, cap: 1_000_000 },
+            stone: { amount: 100000, cap: 1_000_000 },
+          },
+        },
+      },
+    }
+    s = simulate(s, [{ type: 'expandLand' }], 0, steps).state
+    s = simulate(s, [{ type: 'expandLand' }], 0, steps).state
+    for (let i = 0; i < 3; i++) s = simulate(s, [], 1, steps).state
+
+    expect(s.world.city.map.width).toBeGreaterThan(8)
+    const restored = deserialize(serialize(s, 1000), registry, 0).state
+    expect(hashValue(restored)).toBe(hashValue(s))
+    expect(restored.world.city.map.width).toBe(s.world.city.map.width)
+    // The pre-expansion camp still sits on a valid tile after the round-trip.
+    expect(restored.world.city.entities).toHaveLength(1)
+  })
+})
+
 describe('tolerant loading (§8.3)', () => {
   it('defaults missing fields instead of failing', () => {
     // A partial/older save missing tick and resources entirely.

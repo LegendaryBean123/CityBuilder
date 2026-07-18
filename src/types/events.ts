@@ -62,6 +62,13 @@ export interface PopulationChangedEvent {
   readonly population: number
 }
 
+/** The board was expanded (M4) — a meaningful change (autosave, later stats). */
+export interface LandExpandedEvent {
+  readonly type: 'landExpanded'
+  readonly width: number
+  readonly height: number
+}
+
 export type SimEvent =
   | ResourceProducedEvent
   | ResourceGatheredEvent
@@ -71,3 +78,4 @@ export type SimEvent =
   | BuildingRemovedEvent
   | WorkerAssignmentChangedEvent
   | PopulationChangedEvent
+  | LandExpandedEvent

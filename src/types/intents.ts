@@ -55,6 +55,11 @@ export interface UnassignWorkerIntent {
   readonly entityId: string
 }
 
+/** Buy one land expansion, growing the board a step (M4, the "space brake"). */
+export interface ExpandLandIntent {
+  readonly type: 'expandLand'
+}
+
 export type Intent =
   | TapIntent
   | BuyBuildingIntent
@@ -64,3 +69,4 @@ export type Intent =
   | UndoSpatialIntent
   | AssignWorkerIntent
   | UnassignWorkerIntent
+  | ExpandLandIntent

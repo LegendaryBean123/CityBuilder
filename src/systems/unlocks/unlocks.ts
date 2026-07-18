@@ -1,0 +1,98 @@
+// Data-driven unlocks (M4, R5) — the generic prerequisite system. A building appears
+// in the buy catalog once every Requirement on its def holds; the *cadence* (Quarry
+// at 3 buildings, Market at population 8) is authored as data on the defs, never
+// branched on here (no `if (id === 'quarry')`). This is the milestone unlock spine
+// the MVP needs *and* the prerequisite primitive M9's technology tree will reuse: a
+// tech node gets the same `Requirement[]`, and a new `techUnlocked` kind slots into
+// the evaluator below — so the tech tree extends this system rather than replacing it.
+//
+// Evaluation is purely *derived* (§5.4): there is no stored unlocked-set, so a gate
+// is a pure function of current state and needs no save field or migration. The cost
+// is that a gate is non-sticky — dropping below `population 8` re-locks the Market's
+// *buy* option (an already-placed Market stays; you own it). This is legible and
+// recoverable, and the right default until M9 introduces genuinely permanent
+// (stored) tech unlocks. Pure over CityState — no React, no time, no randomness.
+
+import type { CityState } from '../../types/state'
+import type { BuildingDef, Requirement } from '../../types/content'
+import type { ContentRegistry } from '../../engine/registry/registry'
+
+/** Whether a single requirement holds against the current city (the generic predicate). */
+export function meetsRequirement(req: Requirement, city: CityState): boolean {
+  switch (req.kind) {
+    case 'buildingCount': {
+      const count = req.defId
+        ? city.entities.reduce((n, e) => (e.defId === req.defId ? n + 1 : n), 0)
+        : city.entities.length
+      return count >= req.min
+    }
+    case 'population':
+      return city.population >= req.min
+    case 'resourceAmount':
+      return (city.resources[req.resourceId]?.amount ?? 0) >= req.min
+    default: {
+      // Exhaustiveness guard: a new Requirement kind (e.g. M9's techUnlocked) must be
+      // handled here — the one place the vocabulary grows.
+      const _never: never = req
+      return _never
+    }
+  }
+}
+
+/** Whether *all* of a set of requirements hold (an empty set → always satisfied). */
+export function meetsAll(reqs: ReadonlyArray<Requirement> | undefined, city: CityState): boolean {
+  if (!reqs || reqs.length === 0) return true
+  return reqs.every((r) => meetsRequirement(r, city))
+}
+
+/** Whether a building is currently unlocked (its requirements are met). Unknown id → false. */
+export function isBuildingUnlocked(
+  defId: string,
+  city: CityState,
+  registry: ContentRegistry,
+): boolean {
+  const def = registry.findBuilding(defId)
+  return def ? meetsAll(def.requires, city) : false
+}
+
+/** The buildings currently available to buy — the data-driven catalog, in catalog order. */
+export function unlockedBuildings(
+  city: CityState,
+  registry: ContentRegistry,
+): ReadonlyArray<BuildingDef> {
+  return registry.allBuildings().filter((def) => meetsAll(def.requires, city))
+}
+
+/** A human-readable description of one unmet requirement, for the locked-catalog hint. */
+export function describeRequirement(req: Requirement, registry: ContentRegistry): string {
+  switch (req.kind) {
+    case 'buildingCount':
+      return req.defId
+        ? `Build ${req.min}× ${registry.findBuilding(req.defId)?.name ?? req.defId}`
+        : `Build ${req.min} buildings`
+    case 'population':
+      return `Reach population ${req.min}`
+    case 'resourceAmount':
+      return `Stockpile ${req.min} ${registry.findResource(req.resourceId)?.name ?? req.resourceId}`
+    default: {
+      const _never: never = req
+      return _never
+    }
+  }
+}
+
+/**
+ * The unmet requirements for a locked building, as ready-to-show strings (empty when
+ * the building is already unlocked). Drives the "🔒 Reach population 8" catalog label.
+ */
+export function unmetRequirements(
+  defId: string,
+  city: CityState,
+  registry: ContentRegistry,
+): string[] {
+  const def = registry.findBuilding(defId)
+  if (!def?.requires) return []
+  return def.requires
+    .filter((r) => !meetsRequirement(r, city))
+    .map((r) => describeRequirement(r, registry))
+}

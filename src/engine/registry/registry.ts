@@ -83,11 +83,32 @@ export function createRegistry(catalog: ContentCatalog): ContentRegistry {
           `Building "${building.id}" has a ${component.kind} component with non-positive capacity`,
         )
       }
+      // A service aura (M4) must reach at least one ring and grant a non-zero bonus —
+      // a radius/percent of 0 is a data bug that would make the aura inert.
+      if (component.kind === 'service_aura' && (component.radius < 1 || component.percent === 0)) {
+        throw new ContentValidationError(
+          `Building "${building.id}" has a service_aura with non-positive radius or zero percent`,
+        )
+      }
     }
     for (const bonus of building.adjacencyBonuses ?? []) {
       if (!terrain.has(bonus.terrain)) {
         throw new ContentValidationError(
           `Building "${building.id}" references unknown terrain "${bonus.terrain}"`,
+        )
+      }
+    }
+    // Unlock requirements (M4) must reference real content where they name it, so a
+    // typo'd resource/def id in a gate fails at startup, not silently mid-play.
+    for (const req of building.requires ?? []) {
+      if (req.kind === 'resourceAmount' && !resources.has(req.resourceId)) {
+        throw new ContentValidationError(
+          `Building "${building.id}" requires unknown resource "${req.resourceId}"`,
+        )
+      }
+      if (req.kind === 'buildingCount' && req.defId !== undefined && !buildings.has(req.defId)) {
+        throw new ContentValidationError(
+          `Building "${building.id}" requires unknown building "${req.defId}"`,
         )
       }
     }

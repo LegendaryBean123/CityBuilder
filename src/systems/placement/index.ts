@@ -14,4 +14,13 @@ export {
   type PlacementResult,
 } from './placement'
 export { adjacencyModifiers, countAdjacentTerrain, ADJACENCY_MODIFIER_TYPE } from './adjacency'
+export { marketModifiers, serviceAuraOf, MARKET_MODIFIER_TYPE } from './market'
 export { generateMap, BOARD_WIDTH, BOARD_HEIGHT } from './mapGen'
+export {
+  EXPANSION_STEP,
+  MAX_BOARD_SIZE,
+  landExpansionCost,
+  canExpandLand,
+  expandLand,
+  growMap,
+} from './land'
