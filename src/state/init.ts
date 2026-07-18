@@ -4,13 +4,14 @@
 // `state/`, never in the sim.
 
 import { computeOffline } from '../persistence/offline'
-import { loadGame } from '../persistence/save'
+import { clearSave, loadGame } from '../persistence/save'
 import type { StorageAdapter } from '../persistence/storage/adapter'
 import {
   createIndexedDbAdapter,
   isIndexedDbAvailable,
 } from '../persistence/storage/indexedDbAdapter'
 import { createMemoryAdapter } from '../persistence/storage/memoryAdapter'
+import { createInitialState } from '../systems/sim/pipeline'
 import { startAutosave, stopAutosave } from './autosave'
 import { startGameLoop, stopGameLoop } from './gameLoop'
 import { PINNED_SEED, registry, tickSteps } from './runtime'
@@ -49,4 +50,22 @@ export async function initGame(adapter: StorageAdapter = defaultAdapter()): Prom
 export function stopGame(): void {
   stopGameLoop()
   stopAutosave()
+}
+
+/**
+ * Player-initiated restart: wipe the game back to a fresh first-launch state. We
+ * stop the loop + autosave *first* so nothing re-persists the old state mid-reset,
+ * delete the save on disk, then drop a brand-new initial state into both stores and
+ * bring the loop back up. Uses the same pinned seed as a clean install, so a restart
+ * is indistinguishable from having never played. (Whole-GameState replacement lives
+ * here in `state/`, not in an intent — intents are deterministic sim writes over the
+ * city, not storage-touching lifecycle events.)
+ */
+export async function resetGame(adapter: StorageAdapter = defaultAdapter()): Promise<void> {
+  stopGame()
+  await clearSave(adapter)
+  setGame(createInitialState(registry, PINNED_SEED))
+  useUiStore.getState().reset()
+  startAutosave(adapter)
+  startGameLoop()
 }

@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { FOOD, STONE, WOOD } from '../content'
 import { dispatchIntent } from '../state/dispatch'
-import { initGame, stopGame } from '../state/init'
+import { initGame, resetGame, stopGame } from '../state/init'
 import { registry } from '../state/runtime'
 import {
   entityInfo,
@@ -171,6 +171,10 @@ export function GameScreen() {
 
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
 
+  // Restart is destructive (wipes the save), so it's a two-step confirm rather than
+  // a single click. This is pure view state — it never touches the sim.
+  const [confirmingRestart, setConfirmingRestart] = useState(false)
+
   // A resource-free view of the city for preview/inspect: built only from the
   // stable board branches, so it (and the cached spatial index it reuses) does not
   // churn every tick. canPlace/entityProduction read only these fields.
@@ -328,7 +332,33 @@ export function GameScreen() {
             clearMode()
           }}
         />
+        <ActionButton
+          label="Restart"
+          variant="secondary"
+          onClick={() => setConfirmingRestart(true)}
+        />
       </div>
+
+      {confirmingRestart && (
+        <div className="flex items-center justify-between rounded-lg bg-rose-500/15 px-4 py-3 text-sm text-rose-200 ring-1 ring-rose-500/30">
+          <span>Restart from scratch? This erases your city and progress.</span>
+          <div className="ml-3 flex shrink-0 gap-2">
+            <ActionButton
+              label="Restart"
+              variant="secondary"
+              onClick={() => {
+                setConfirmingRestart(false)
+                void resetGame()
+              }}
+            />
+            <ActionButton
+              label="Cancel"
+              variant="secondary"
+              onClick={() => setConfirmingRestart(false)}
+            />
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-3">
         {buyable.map((def) => (

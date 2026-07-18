@@ -23,12 +23,18 @@ export interface UiStoreState {
   armPlace: (defId: string) => void
   armMove: (entityId: string) => void
   clearMode: () => void
+  /** Return all ephemeral view state to its just-loaded defaults (used on restart). */
+  reset: () => void
 }
 
-export const useUiStore = create<UiStoreState>((set) => ({
+const INITIAL_UI = {
   welcomeBack: null,
   selectedEntityId: null,
   mode: { kind: 'idle' },
+} as const
+
+export const useUiStore = create<UiStoreState>((set) => ({
+  ...INITIAL_UI,
   showWelcomeBack: (summary) => set({ welcomeBack: summary }),
   dismissWelcomeBack: () => set({ welcomeBack: null }),
   // Selecting an entity leaves any arm-to-place mode (they are mutually exclusive).
@@ -42,4 +48,5 @@ export const useUiStore = create<UiStoreState>((set) => ({
     ),
   armMove: (entityId) => set({ mode: { kind: 'moving', entityId } }),
   clearMode: () => set({ mode: { kind: 'idle' } }),
+  reset: () => set({ ...INITIAL_UI }),
 }))
