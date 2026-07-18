@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { loadGame, saveGame } from './save'
+import { clearSave, loadGame, saveGame } from './save'
 import { serialize, deserialize, hydrateState } from './schema/save'
 import { createMemoryAdapter } from './storage/memoryAdapter'
 import { createInitialState, createTickSteps } from '../systems/sim/pipeline'
@@ -67,6 +67,26 @@ describe('save safety', () => {
     // Corrupt main is skipped; the backup (the previous good save) is recovered.
     expect(hashValue(loaded!.state)).toBe(hashValue(good))
     expect(loaded!.state.world.city.entities).toHaveLength(1)
+  })
+})
+
+describe('clearSave (restart)', () => {
+  it('wipes both slots so the next load starts fresh', async () => {
+    const adapter = createMemoryAdapter()
+    // Two saves so both the main and backup slots are populated.
+    await saveGame(adapter, playedState(), 1000)
+    await saveGame(adapter, playedState(), 2000)
+    expect(await loadGame(adapter, registry, 0)).not.toBeNull()
+
+    await clearSave(adapter)
+
+    expect(await loadGame(adapter, registry, 0)).toBeNull()
+    expect(await adapter.read('save')).toBeNull()
+    expect(await adapter.read('save.backup')).toBeNull()
+  })
+
+  it('is a no-op when there is nothing to clear', async () => {
+    await expect(clearSave(createMemoryAdapter())).resolves.toBeUndefined()
   })
 })
 

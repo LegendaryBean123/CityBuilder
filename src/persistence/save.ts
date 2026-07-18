@@ -28,6 +28,16 @@ export async function saveGame(
 }
 
 /**
+ * Delete the saved game entirely (both the main slot and its backup), so the next
+ * load starts fresh. Used by a player-initiated restart. Idempotent — removing a
+ * slot that isn't there is a no-op.
+ */
+export async function clearSave(adapter: StorageAdapter): Promise<void> {
+  await adapter.remove(MAIN_KEY)
+  await adapter.remove(BACKUP_KEY)
+}
+
+/**
  * Load the saved game, or null if there is none. Tries the main slot first; if
  * it fails to parse, recovers from the backup. Returns null only when neither
  * slot holds a loadable save.
