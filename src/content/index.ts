@@ -16,5 +16,5 @@ export function buildRegistry(): ContentRegistry {
 }
 
 export { WOOD, FOOD, STONE } from './resources'
-export { LUMBER_CAMP, FARM, HOUSE, QUARRY } from './buildings'
+export { LUMBER_CAMP, FARM, HOUSE, QUARRY, MARKET } from './buildings'
 export { GRASS, FOREST, ROCK, WATER } from './terrain'

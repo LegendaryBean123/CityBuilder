@@ -14,6 +14,7 @@ import type { SpatialService } from '../../engine/spatial/spatialService'
 import type { ResourceProducedEvent } from '../../types/events'
 import { applyModifiers, type Modifier } from '../../engine/modifiers/modifierStack'
 import { adjacencyModifiers } from '../placement/adjacency'
+import { marketModifiers } from '../placement/market'
 import { staffingModifiers } from '../citizens/staffing'
 import { addResource } from '../economy/economy'
 
@@ -45,11 +46,13 @@ export function entityProduction(
   const def = registry.findBuilding(entity.defId)
   if (!def) return []
 
-  // Both live modifier sources: terrain adjacency (D11) and staffing (P1). They
-  // carry distinct `type`s, so the stack sums each within its type and multiplies
-  // across (D4) — where it sits *and* how staffed it is both shape output.
+  // The live modifier sources, each a distinct `type` so the stack sums within a
+  // type and multiplies across (D4): terrain adjacency (D11), the Market radius aura
+  // (D14 — the second spatial rule), and staffing (P1). Where it sits, what covers
+  // it, *and* how staffed it is all shape output — composed, never special-cased.
   const modifiers = [
     ...adjacencyModifiers(entity, city, registry, spatial),
+    ...marketModifiers(entity, city, registry, spatial),
     ...staffingModifiers(entity, registry),
   ]
   const out: OutputBreakdown[] = []

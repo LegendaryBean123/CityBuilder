@@ -74,7 +74,42 @@ export interface HousingComponent {
   readonly capacity: number
 }
 
-export type BuildingComponent = ProducerComponent | WorkforceComponent | HousingComponent
+/**
+ * A radius-projected production aura (M4, D14) — the *second* adjacency rule after
+ * M2's orthogonal terrain adjacency (D11). A building with a ServiceAura boosts the
+ * production of every other building within `radius` (Chebyshev) tiles. Like terrain
+ * adjacency it is data, not code: a new source `systems/placement/market` reads this
+ * component, reuses the spatial service's radius query, and emits one
+ * `type:'market'` modifier per covering aura — so two adjacency systems coexist
+ * through the same D4 stack (composing multiplicatively with terrain + staffing),
+ * with no bespoke spatial math and no `if (id === 'market')`.
+ */
+export interface ServiceAuraComponent {
+  readonly kind: 'service_aura'
+  /** Chebyshev radius the aura reaches (1 → the surrounding 3×3 ring, etc.). */
+  readonly radius: number
+  /** Additive production bonus granted to each in-range building (0.15 = +15%). */
+  readonly percent: number
+}
+
+export type BuildingComponent =
+  ProducerComponent | WorkforceComponent | HousingComponent | ServiceAuraComponent
+
+/**
+ * A generic, data-driven prerequisite (M4, R5) — the reusable primitive behind
+ * building unlocks now and M9's technology-tree gating later. A requirement is a
+ * predicate over game state, evaluated generically (`systems/unlocks`) with no
+ * per-content branching. The union is *extensible by addition*: M9 adds a
+ * `techUnlocked` kind reading its stored node set, so the tech tree *reuses* this
+ * vocabulary as prerequisites rather than replacing the unlock system (R5).
+ */
+export type Requirement =
+  // At least `min` buildings placed on the board (optionally of a specific def).
+  | { readonly kind: 'buildingCount'; readonly min: number; readonly defId?: string }
+  // City population has reached `min`.
+  | { readonly kind: 'population'; readonly min: number }
+  // The player has ever accumulated at least `min` of a resource's current amount.
+  | { readonly kind: 'resourceAmount'; readonly resourceId: string; readonly min: number }
 
 /** A building *kind*. Its recipe/behaviour lives entirely in data (D6). */
 export interface BuildingDef {
@@ -88,6 +123,13 @@ export interface BuildingDef {
    * The Lumber Camp's forest bonus is the first live modifier source (D4).
    */
   readonly adjacencyBonuses?: ReadonlyArray<TerrainAdjacencyBonus>
+  /**
+   * Unlock prerequisites (M4, R5). Absent/empty → available from the start (Lumber
+   * Camp, House, Farm). All requirements must hold for the building to appear in the
+   * buy catalog; evaluation is purely derived (no stored unlocked-set), so a gate is
+   * a data edit, not code. M9's tech tree extends the Requirement vocabulary.
+   */
+  readonly requires?: ReadonlyArray<Requirement>
 }
 
 /** The immutable content catalog, assembled from `content/` and validated at load. */

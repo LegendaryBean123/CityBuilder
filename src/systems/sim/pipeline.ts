@@ -20,6 +20,7 @@ import { WOOD } from '../../content'
 import { addResource } from '../economy/economy'
 import { buyBuilding } from '../construction/construction'
 import { placeBuilding, moveBuilding, removeBuilding, undoSpatial } from '../placement/placement'
+import { expandLand } from '../placement/land'
 import { resolveProduction } from '../production/production'
 import { generateMap, BOARD_WIDTH, BOARD_HEIGHT } from '../placement/mapGen'
 import { STARTING_POPULATION, assignWorker, unassignWorker } from '../citizens/citizens'
@@ -173,6 +174,11 @@ function applyIntent(
     case 'unassignWorker': {
       const { city: next, ok } = unassignWorker(city, intent.entityId)
       if (ok) emit({ type: 'workerAssignmentChanged', entityId: intent.entityId, delta: -1 })
+      return next
+    }
+    case 'expandLand': {
+      const { city: next, ok } = expandLand(city)
+      if (ok) emit({ type: 'landExpanded', width: next.map.width, height: next.map.height })
       return next
     }
     default: {
