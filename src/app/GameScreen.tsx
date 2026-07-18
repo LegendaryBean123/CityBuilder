@@ -31,6 +31,7 @@ import {
   selectNextHintText,
   selectOpenJobs,
   selectPopulation,
+  resourceBreakdown,
   selectResourceAmount,
   selectResourceCap,
   selectResourceRate,
@@ -40,11 +41,13 @@ import {
 import { useGameStore } from '../state/stores/gameStore'
 import { useUiStore } from '../state/stores/uiStore'
 import { ADJACENCY_MODIFIER_TYPE, MARKET_MODIFIER_TYPE } from '../systems/placement'
+import { STAFFING_MODIFIER_TYPE } from '../systems/citizens/staffing'
 import { ActionButton } from '../ui/components/ActionButton'
 import { BoardGrid, type BoardTileView } from '../ui/components/BoardGrid'
 import { CitizenBar } from '../ui/components/CitizenBar'
 import { IdlePrompt } from '../ui/components/IdlePrompt'
 import { InventoryTray, type InventoryItemView } from '../ui/components/InventoryTray'
+import { ResourceBreakdown } from '../ui/components/ResourceBreakdown'
 import { ResourceReadout } from '../ui/components/ResourceReadout'
 import { SelectionPanel, type ProductionLineView } from '../ui/components/SelectionPanel'
 import type { CityState } from '../types/state'
@@ -86,13 +89,28 @@ function locationBonusPercent(modifiers: readonly { type: string; value: number 
     .reduce((sum, m) => sum + m.value, 0)
 }
 
-/** One HUD resource tile — its own primitive subscriptions, so only it re-renders. */
+/** One HUD resource tile — its own primitive subscriptions, so only it re-renders.
+ *  Tapping it opens the "why this rate" breakdown (M6 legibility). */
 function HudResource({ resourceId }: { readonly resourceId: string }) {
   const amount = useGameStore(selectResourceAmount(resourceId))
   const rate = useGameStore(selectResourceRate(resourceId))
   const cap = useGameStore(selectResourceCap(resourceId))
+  const selectResource = useUiStore((s) => s.selectResource)
+  const selected = useUiStore((s) => s.selectedResourceId === resourceId)
   return (
-    <ResourceReadout name={resourceName(resourceId)} amount={amount} ratePerSec={rate} cap={cap} />
+    <button
+      type="button"
+      onClick={() => selectResource(resourceId)}
+      aria-label={`${resourceName(resourceId)} — show breakdown`}
+      className={`rounded-xl text-left transition ${selected ? 'ring-2 ring-sky-400' : 'ring-1 ring-transparent hover:ring-white/20'}`}
+    >
+      <ResourceReadout
+        name={resourceName(resourceId)}
+        amount={amount}
+        ratePerSec={rate}
+        cap={cap}
+      />
+    </button>
   )
 }
 
@@ -179,6 +197,8 @@ export function GameScreen() {
   const clearMode = useUiStore((s) => s.clearMode)
   const welcomeBack = useUiStore((s) => s.welcomeBack)
   const dismissWelcomeBack = useUiStore((s) => s.dismissWelcomeBack)
+  const selectedResourceId = useUiStore((s) => s.selectedResourceId)
+  const selectResource = useUiStore((s) => s.selectResource)
 
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
 
@@ -204,6 +224,14 @@ export function GameScreen() {
       }) as CityState,
     [map, entities, inventory],
   )
+
+  // Resource breakdown for the tapped HUD tile (M6 legibility): per-building
+  // contributions + consumption. Built from the same board branches + population, so
+  // it recomputes only when placement/staffing/population change — never per tick.
+  const resourceInfo = useMemo(() => {
+    if (!selectedResourceId) return null
+    return resourceBreakdown({ ...boardCity, population }, selectedResourceId)
+  }, [selectedResourceId, boardCity, population])
 
   const entityByTile = useMemo(() => {
     const m = new Map<number, (typeof entities)[number]>()
@@ -291,10 +319,18 @@ export function GameScreen() {
       resource: resourceName(o.resourceId),
       base: o.base,
       effective: o.effective,
+      // The full modifier chain (adjacency + market + staffing), skipping no-ops, so
+      // the panel explains every reason effective ≠ base — including a red −% when the
+      // building is understaffed. Reuses the stack's typed modifiers; no recomputation.
       bonuses: o.modifiers
-        .filter((m) => LOCATION_BONUS_TYPES.includes(m.type))
+        .filter((m) => m.value !== 0)
         .map((m) => ({
-          label: m.type === MARKET_MODIFIER_TYPE ? 'market' : (m.source ?? 'adjacency'),
+          label:
+            m.type === MARKET_MODIFIER_TYPE
+              ? 'market'
+              : m.type === STAFFING_MODIFIER_TYPE
+                ? 'staffing'
+                : (m.source ?? 'adjacency'),
           percent: m.value,
         })),
     })) ?? []
@@ -372,6 +408,18 @@ export function GameScreen() {
           <HudResource key={id} resourceId={id} />
         ))}
       </div>
+
+      {resourceInfo && (
+        <ResourceBreakdown
+          name={resourceName(resourceInfo.resourceId)}
+          produced={resourceInfo.produced}
+          consumed={resourceInfo.consumed}
+          net={resourceInfo.net}
+          contributions={resourceInfo.contributions}
+          onPick={(entityId) => selectEntity(entityId)}
+          onClose={() => selectResource(null)}
+        />
+      )}
 
       <CitizenBar population={population} idle={idle} housingCapacity={housing} />
 

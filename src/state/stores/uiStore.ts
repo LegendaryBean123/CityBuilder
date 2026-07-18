@@ -16,10 +16,14 @@ export type BoardMode =
 export interface UiStoreState {
   readonly welcomeBack: OfflineSummary | null
   readonly selectedEntityId: string | null
+  /** The HUD resource whose breakdown popover is open (tap-to-explain legibility), or null. */
+  readonly selectedResourceId: string | null
   readonly mode: BoardMode
   showWelcomeBack: (summary: OfflineSummary) => void
   dismissWelcomeBack: () => void
   selectEntity: (entityId: string | null) => void
+  /** Open/close a resource breakdown; tapping the open one again closes it (toggle). */
+  selectResource: (resourceId: string | null) => void
   armPlace: (defId: string) => void
   armMove: (entityId: string) => void
   clearMode: () => void
@@ -30,6 +34,7 @@ export interface UiStoreState {
 const INITIAL_UI = {
   welcomeBack: null,
   selectedEntityId: null,
+  selectedResourceId: null,
   mode: { kind: 'idle' },
 } as const
 
@@ -37,8 +42,17 @@ export const useUiStore = create<UiStoreState>((set) => ({
   ...INITIAL_UI,
   showWelcomeBack: (summary) => set({ welcomeBack: summary }),
   dismissWelcomeBack: () => set({ welcomeBack: null }),
-  // Selecting an entity leaves any arm-to-place mode (they are mutually exclusive).
-  selectEntity: (entityId) => set({ selectedEntityId: entityId, mode: { kind: 'idle' } }),
+  // Selecting an entity leaves any arm-to-place mode (mutually exclusive) and closes
+  // any open resource breakdown (one inspection focus at a time).
+  selectEntity: (entityId) =>
+    set({ selectedEntityId: entityId, selectedResourceId: null, mode: { kind: 'idle' } }),
+  // Tapping the already-open resource closes it; opening one clears the entity selection.
+  selectResource: (resourceId) =>
+    set((s) =>
+      s.selectedResourceId === resourceId
+        ? { selectedResourceId: null }
+        : { selectedResourceId: resourceId, selectedEntityId: null },
+    ),
   // Arming from the tray toggles: re-arming the same def cancels.
   armPlace: (defId) =>
     set((s) =>
