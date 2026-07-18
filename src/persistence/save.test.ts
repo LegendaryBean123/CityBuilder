@@ -69,6 +69,21 @@ describe('save safety', () => {
     expect(loaded!.state.world.city.entities).toHaveLength(1)
   })
 
+  it('recovers from backup when the main slot is valid JSON but not a save', async () => {
+    const adapter = createMemoryAdapter()
+    const good = playedState()
+    await saveGame(adapter, good, 1000)
+    await saveGame(adapter, createInitialState(registry, 77), 2000) // good rotated to backup
+    // Valid JSON, but not a save object — must be treated as corrupt, not loaded as
+    // a fresh city (which would silently discard the recoverable backup).
+    await adapter.write('save', '42')
+
+    const loaded = await loadGame(adapter, registry, 0)
+    expect(loaded).not.toBeNull()
+    expect(hashValue(loaded!.state)).toBe(hashValue(good))
+    expect(loaded!.state.world.city.entities).toHaveLength(1)
+  })
+
   it('a corrupt main is not rotated over a good backup on the next save', async () => {
     const adapter = createMemoryAdapter()
     const good = playedState()

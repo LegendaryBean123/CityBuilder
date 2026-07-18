@@ -55,7 +55,18 @@ export function deserialize(
   registry: ContentRegistry,
   fallbackSeed: number,
 ): SaveFile {
-  const parsed = JSON.parse(raw) as { version?: number; savedAt?: number; state?: unknown }
+  const root: unknown = JSON.parse(raw)
+
+  // Corruption gate: a save envelope is a JSON *object* (or a bare state object).
+  // Anything else that still parses — `null`, a number, a string, an array — is a
+  // corrupt slot, not an empty/old save. Throwing (rather than tolerantly hydrating
+  // `{}` into a fresh city) is what makes the caller fall back to the backup instead
+  // of silently discarding recoverable progress.
+  if (root === null || typeof root !== 'object' || Array.isArray(root)) {
+    throw new Error('save is not a valid object')
+  }
+
+  const parsed = root as { version?: number; savedAt?: number; state?: unknown }
 
   let version = typeof parsed.version === 'number' ? parsed.version : 0
   let stateData: unknown = parsed.state ?? parsed // tolerate a bare state blob
