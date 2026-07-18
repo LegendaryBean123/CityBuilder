@@ -18,9 +18,12 @@ export interface UiStoreState {
   readonly selectedEntityId: string | null
   /** The HUD resource whose breakdown popover is open (tap-to-explain legibility), or null. */
   readonly selectedResourceId: string | null
+  /** Whether the player dismissed the first-run coach-marks this session (ephemeral). */
+  readonly onboardingDismissed: boolean
   readonly mode: BoardMode
   showWelcomeBack: (summary: OfflineSummary) => void
   dismissWelcomeBack: () => void
+  dismissOnboarding: () => void
   selectEntity: (entityId: string | null) => void
   /** Open/close a resource breakdown; tapping the open one again closes it (toggle). */
   selectResource: (resourceId: string | null) => void
@@ -35,6 +38,7 @@ const INITIAL_UI = {
   welcomeBack: null,
   selectedEntityId: null,
   selectedResourceId: null,
+  onboardingDismissed: false,
   mode: { kind: 'idle' },
 } as const
 
@@ -42,6 +46,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   ...INITIAL_UI,
   showWelcomeBack: (summary) => set({ welcomeBack: summary }),
   dismissWelcomeBack: () => set({ welcomeBack: null }),
+  dismissOnboarding: () => set({ onboardingDismissed: true }),
   // Selecting an entity leaves any arm-to-place mode (mutually exclusive) and closes
   // any open resource breakdown (one inspection focus at a time).
   selectEntity: (entityId) =>

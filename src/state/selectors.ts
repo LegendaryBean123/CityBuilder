@@ -23,6 +23,7 @@ import { foodConsumptionRate } from '../systems/citizens/population'
 import { isBuildingUnlocked, unmetRequirements } from '../systems/unlocks/unlocks'
 import { canExpandLand, isBoardMaxed, landExpansionCost } from '../systems/placement/land'
 import { nextHint } from '../systems/advisor/advisor'
+import { onboardingStep, type OnboardingStep } from '../systems/onboarding/onboarding'
 import { FOOD } from '../content'
 import { registry, spatial } from './runtime'
 import type { CityState, EntityState, Inventory, MapState } from '../types/state'
@@ -156,6 +157,10 @@ export const selectLandExpansionCostText = (s: GameStoreState): string | null =>
 /** The contextual next-action hint text (stable primitive → re-renders only when advice changes). */
 export const selectNextHintText = (s: GameStoreState): string =>
   nextHint(s.game.world.city, registry, spatial).text
+
+/** The first-run onboarding step to teach, or null once the loop is learned (M6). */
+export const selectOnboardingStep = (s: GameStoreState): OnboardingStep | null =>
+  onboardingStep(s.game.world.city, registry)
 
 // ── Derived board info (helpers, not store selectors) ────────────────────────
 // Pure over a CityState; they pull registry + the cached spatial service so the UI

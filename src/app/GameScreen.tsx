@@ -29,6 +29,7 @@ import {
   selectLandExpansionCostText,
   selectMap,
   selectNextHintText,
+  selectOnboardingStep,
   selectOpenJobs,
   selectPopulation,
   resourceBreakdown,
@@ -47,6 +48,7 @@ import { BoardGrid, type BoardTileView } from '../ui/components/BoardGrid'
 import { CitizenBar } from '../ui/components/CitizenBar'
 import { IdlePrompt } from '../ui/components/IdlePrompt'
 import { InventoryTray, type InventoryItemView } from '../ui/components/InventoryTray'
+import { Onboarding } from '../ui/components/Onboarding'
 import { ResourceBreakdown } from '../ui/components/ResourceBreakdown'
 import { ResourceReadout } from '../ui/components/ResourceReadout'
 import { SelectionPanel, type ProductionLineView } from '../ui/components/SelectionPanel'
@@ -181,6 +183,12 @@ export function GameScreen() {
   // "What should I do next?" — the contextual bottleneck hint (M4). A stable string,
   // so this re-renders only when the advice changes, not every tick.
   const nextHintText = useGameStore(selectNextHintText)
+
+  // First-run onboarding (M6): a derived step (null once the loop is learned), plus an
+  // ephemeral session dismissal so a returning player isn't re-taught.
+  const onboardingStepId = useGameStore(selectOnboardingStep)
+  const onboardingDismissed = useUiStore((s) => s.onboardingDismissed)
+  const dismissOnboarding = useUiStore((s) => s.dismissOnboarding)
 
   // Board branches (stable refs across ticks; change only on placement — D2).
   const map = useGameStore(selectMap)
@@ -377,6 +385,10 @@ export function GameScreen() {
           output.
         </p>
       </header>
+
+      {onboardingStepId && !onboardingDismissed && (
+        <Onboarding step={onboardingStepId} onSkip={dismissOnboarding} />
+      )}
 
       {welcomeBack && welcomeBack.ticks > 0 && welcomeBackView && (
         <div className="flex items-start justify-between gap-3 rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-300 ring-1 ring-emerald-500/30">
