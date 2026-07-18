@@ -34,7 +34,7 @@ export async function initGame(adapter: StorageAdapter = defaultAdapter()): Prom
 
   if (loaded) {
     const elapsedMs = Date.now() - loaded.savedAt
-    const { state, summary } = computeOffline(loaded.state, elapsedMs, tickSteps)
+    const { state, summary } = computeOffline(loaded.state, elapsedMs, tickSteps, registry)
     setGame(state)
     if (summary.ticks > 0) {
       useUiStore.getState().showWelcomeBack(summary)

@@ -53,6 +53,17 @@ import { formatNumber } from '../utils/format'
 import { toIndex } from '../engine/spatial/grid'
 
 const resourceName = (id: string): string => registry.findResource(id)?.name ?? id
+const buildingName = (id: string): string => registry.findBuilding(id)?.name ?? id
+
+/** Format an away-duration in seconds as a compact "3h 12m" / "5m" / "40s" label. */
+function formatAway(seconds: number): string {
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  const s = Math.floor(seconds % 60)
+  if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`
+  if (m > 0) return s > 0 ? `${m}m ${s}s` : `${m}m`
+  return `${s}s`
+}
 
 // The buyable catalog (data-driven — new buildings appear here with no code change).
 const buyable = registry.allBuildings()
@@ -253,17 +264,25 @@ export function GameScreen() {
     count,
   }))
 
-  // "Welcome back" summary line: net resource changes + population delta while away.
-  const welcomeBackSummary = useMemo(() => {
+  // "Welcome back" summary: what happened while away — the changes line (net
+  // resources + population), the away-duration, any newly-unlocked buildings, and a
+  // note when the 4h cap clipped the absence. Derived purely from the replay result.
+  const welcomeBackView = useMemo(() => {
     if (!welcomeBack) return null
-    const parts = Object.entries(welcomeBack.gained)
+    const changes = Object.entries(welcomeBack.gained)
       .filter(([, v]) => Math.abs(v) >= 0.5)
       .map(([id, v]) => `${v > 0 ? '+' : ''}${formatNumber(Math.floor(v))} ${resourceName(id)}`)
     if (welcomeBack.populationDelta !== 0) {
       const d = welcomeBack.populationDelta
-      parts.push(`${d > 0 ? '+' : ''}${d} ${Math.abs(d) === 1 ? 'citizen' : 'citizens'}`)
+      changes.push(`${d > 0 ? '+' : ''}${d} ${Math.abs(d) === 1 ? 'citizen' : 'citizens'}`)
     }
-    return parts.length > 0 ? `${parts.join(', ')} while away.` : null
+    const unlocked = welcomeBack.unlockedDefIds.map(buildingName)
+    return {
+      away: formatAway(welcomeBack.awaySeconds),
+      capped: welcomeBack.capped,
+      changesLine: changes.length > 0 ? `${changes.join(', ')} while away.` : null,
+      unlocked,
+    }
   }, [welcomeBack])
 
   const selectedInfo = selectedEntityId ? entityInfo(boardCity, selectedEntityId) : null
@@ -321,13 +340,28 @@ export function GameScreen() {
         </p>
       </header>
 
-      {welcomeBack && welcomeBack.ticks > 0 && (
-        <div className="flex items-center justify-between rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-300 ring-1 ring-emerald-500/30">
-          <span>Welcome back! {welcomeBackSummary ?? 'Nothing changed while away.'}</span>
+      {welcomeBack && welcomeBack.ticks > 0 && welcomeBackView && (
+        <div className="flex items-start justify-between gap-3 rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-300 ring-1 ring-emerald-500/30">
+          <div className="flex flex-col gap-1">
+            <span>
+              Welcome back! You were away {welcomeBackView.away}.{' '}
+              {welcomeBackView.changesLine ?? 'Nothing changed while away.'}
+            </span>
+            {welcomeBackView.unlocked.length > 0 && (
+              <span className="text-emerald-200">
+                🔓 Unlocked while away: {welcomeBackView.unlocked.join(', ')}
+              </span>
+            )}
+            {welcomeBackView.capped && (
+              <span className="text-emerald-400/80">
+                (Offline progress is capped at 4 hours.)
+              </span>
+            )}
+          </div>
           <button
             type="button"
             onClick={dismissWelcomeBack}
-            className="ml-3 text-emerald-400 hover:text-emerald-200"
+            className="text-emerald-400 hover:text-emerald-200"
             aria-label="Dismiss"
           >
             ✕
