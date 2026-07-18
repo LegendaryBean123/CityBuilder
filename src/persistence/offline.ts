@@ -59,11 +59,7 @@ export interface OfflineResult {
 }
 
 /** DefIds unlocked in `after` but not in `before` — buildings that crossed a gate while away. */
-function newlyUnlocked(
-  before: GameState,
-  after: GameState,
-  registry: ContentRegistry,
-): string[] {
+function newlyUnlocked(before: GameState, after: GameState, registry: ContentRegistry): string[] {
   const wasUnlocked = new Set(unlockedBuildings(before.world.city, registry).map((d) => d.id))
   return unlockedBuildings(after.world.city, registry)
     .filter((d) => !wasUnlocked.has(d.id))

@@ -353,9 +353,7 @@ export function GameScreen() {
               </span>
             )}
             {welcomeBackView.capped && (
-              <span className="text-emerald-400/80">
-                (Offline progress is capped at 4 hours.)
-              </span>
+              <span className="text-emerald-400/80">(Offline progress is capped at 4 hours.)</span>
             )}
           </div>
           <button
