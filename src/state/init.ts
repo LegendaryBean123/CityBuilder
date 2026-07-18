@@ -3,8 +3,8 @@
 // on mount. Everything time/storage-facing (Date.now, IndexedDB) lives here in
 // `state/`, never in the sim.
 
-import { computeOffline } from '../persistence/offline'
-import { clearSave, loadGame } from '../persistence/save'
+import { clearSave } from '../persistence/save'
+import { loadAndReplay } from '../persistence/session'
 import type { StorageAdapter } from '../persistence/storage/adapter'
 import {
   createIndexedDbAdapter,
@@ -30,14 +30,15 @@ export function defaultAdapter(): StorageAdapter {
  * `stop()` should be called on teardown.
  */
 export async function initGame(adapter: StorageAdapter = defaultAdapter()): Promise<void> {
-  const loaded = await loadGame(adapter, registry, PINNED_SEED)
+  // Load + replay the offline span + commit the caught-up state (so the span is
+  // consumed exactly once — see loadAndReplay). Date.now() is read here, in state/,
+  // never in the sim.
+  const loaded = await loadAndReplay(adapter, registry, PINNED_SEED, tickSteps, Date.now())
 
   if (loaded) {
-    const elapsedMs = Date.now() - loaded.savedAt
-    const { state, summary } = computeOffline(loaded.state, elapsedMs, tickSteps, registry)
-    setGame(state)
-    if (summary.ticks > 0) {
-      useUiStore.getState().showWelcomeBack(summary)
+    setGame(loaded.state)
+    if (loaded.summary.ticks > 0) {
+      useUiStore.getState().showWelcomeBack(loaded.summary)
     }
   }
   // No save → keep the store's initial state (set at store creation).
