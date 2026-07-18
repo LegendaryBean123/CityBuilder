@@ -282,6 +282,37 @@ export function GameScreen() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-xl flex-col gap-5 px-4 py-8">
+      {/* Fixed to the viewport's top-right so the restart control is always in reach,
+          never scrolled out of view. Destructive, so it's a two-step confirm. */}
+      <div className="fixed right-4 top-4 z-50 flex items-center gap-2">
+        {confirmingRestart ? (
+          <>
+            <span className="rounded-lg bg-rose-500/15 px-3 py-2 text-sm text-rose-200 ring-1 ring-rose-500/30">
+              Restart from scratch? This erases your progress.
+            </span>
+            <ActionButton
+              label="Restart"
+              variant="secondary"
+              onClick={() => {
+                setConfirmingRestart(false)
+                void resetGame()
+              }}
+            />
+            <ActionButton
+              label="Cancel"
+              variant="secondary"
+              onClick={() => setConfirmingRestart(false)}
+            />
+          </>
+        ) : (
+          <ActionButton
+            label="Restart"
+            variant="secondary"
+            onClick={() => setConfirmingRestart(true)}
+          />
+        )}
+      </div>
+
       <header>
         <h1 className="text-2xl font-bold text-white">Idle City Builder</h1>
         <p className="text-sm text-slate-400">
@@ -332,33 +363,7 @@ export function GameScreen() {
             clearMode()
           }}
         />
-        <ActionButton
-          label="Restart"
-          variant="secondary"
-          onClick={() => setConfirmingRestart(true)}
-        />
       </div>
-
-      {confirmingRestart && (
-        <div className="flex items-center justify-between rounded-lg bg-rose-500/15 px-4 py-3 text-sm text-rose-200 ring-1 ring-rose-500/30">
-          <span>Restart from scratch? This erases your city and progress.</span>
-          <div className="ml-3 flex shrink-0 gap-2">
-            <ActionButton
-              label="Restart"
-              variant="secondary"
-              onClick={() => {
-                setConfirmingRestart(false)
-                void resetGame()
-              }}
-            />
-            <ActionButton
-              label="Cancel"
-              variant="secondary"
-              onClick={() => setConfirmingRestart(false)}
-            />
-          </div>
-        </div>
-      )}
 
       <div className="flex flex-wrap gap-3">
         {buyable.map((def) => (
