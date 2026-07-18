@@ -50,6 +50,8 @@ import { IdlePrompt } from '../ui/components/IdlePrompt'
 import { InventoryTray, type InventoryItemView } from '../ui/components/InventoryTray'
 import { Onboarding } from '../ui/components/Onboarding'
 import { ResourceBreakdown } from '../ui/components/ResourceBreakdown'
+import { SessionMetrics } from '../ui/components/SessionMetrics'
+import { useSessionMetrics } from '../state/sessionMetrics'
 import { ResourceReadout } from '../ui/components/ResourceReadout'
 import { SelectionPanel, type ProductionLineView } from '../ui/components/SelectionPanel'
 import type { CityState } from '../types/state'
@@ -79,6 +81,27 @@ const formatCost = (cost: Readonly<Record<string, number>>): string =>
 
 // The three headline resources shown in the HUD (M3).
 const HUD_RESOURCES = [WOOD, FOOD, STONE] as const
+
+// Playtest instrumentation is opt-in via `?playtest` so the default MVP stays clean
+// (Checkpoint A: observe behaviour on a shared build without cluttering everyone's UI).
+const PLAYTEST_MODE =
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('playtest')
+
+/** The `?playtest` session-metrics footer (behavioral observation), or nothing by default. */
+function SessionMetricsFooter() {
+  const m = useSessionMetrics()
+  const minutes = Math.max(0, Math.floor((Date.now() - m.startedAt) / 60000))
+  return (
+    <SessionMetrics
+      placements={m.placements}
+      rearrangements={m.rearrangements}
+      removals={m.removals}
+      purchases={m.purchases}
+      expansions={m.expansions}
+      minutes={minutes}
+    />
+  )
+}
 
 // The two spatial-bonus types (M4): terrain adjacency (D11) + the Market radius aura
 // (D14). Both are "where it sits" bonuses, summed for the ghost/panel location label.
@@ -511,6 +534,8 @@ export function GameScreen() {
           onClose={() => selectEntity(null)}
         />
       )}
+
+      {PLAYTEST_MODE && <SessionMetricsFooter />}
     </main>
   )
 }

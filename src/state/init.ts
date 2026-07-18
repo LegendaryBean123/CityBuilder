@@ -14,6 +14,7 @@ import { createMemoryAdapter } from '../persistence/storage/memoryAdapter'
 import { createInitialState } from '../systems/sim/pipeline'
 import { startAutosave, stopAutosave } from './autosave'
 import { startGameLoop, stopGameLoop } from './gameLoop'
+import { resetSessionMetrics, startSessionMetrics, stopSessionMetrics } from './sessionMetrics'
 import { PINNED_SEED, registry, tickSteps } from './runtime'
 import { setGame } from './stores/gameStore'
 import { useUiStore } from './stores/uiStore'
@@ -44,13 +45,15 @@ export async function initGame(adapter: StorageAdapter = defaultAdapter()): Prom
   // No save → keep the store's initial state (set at store creation).
 
   startAutosave(adapter)
+  startSessionMetrics()
   startGameLoop()
 }
 
-/** Tear down loop + autosave (used on app unmount and in tests). */
+/** Tear down loop + autosave + metrics (used on app unmount and in tests). */
 export function stopGame(): void {
   stopGameLoop()
   stopAutosave()
+  stopSessionMetrics()
 }
 
 /**
@@ -67,6 +70,8 @@ export async function resetGame(adapter: StorageAdapter = defaultAdapter()): Pro
   await clearSave(adapter)
   setGame(createInitialState(registry, PINNED_SEED))
   useUiStore.getState().reset()
+  resetSessionMetrics()
   startAutosave(adapter)
+  startSessionMetrics()
   startGameLoop()
 }
