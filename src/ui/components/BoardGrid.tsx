@@ -2,7 +2,10 @@
 // logic. It paints terrain, draws placed buildings, highlights the selection, and
 // shows the placement ghost (validity + live adjacency forecast) on the hovered
 // tile. The window root decides what a tile click *means*; this only reports which
-// tile was clicked/entered.
+// tile was clicked/entered. Motion here is pure presentation feedback (§7.3): a
+// placement pop and a subtle "working" pulse — never the source of any truth.
+
+import { motion } from 'motion/react'
 
 export interface BoardTileView {
   readonly x: number
@@ -11,6 +14,30 @@ export interface BoardTileView {
   /** Marker label for an entity on this tile (e.g. its initial), if occupied. */
   readonly marker?: string
   readonly entityId?: string
+  /** The building on this tile is staffed and producing — drives the ambient "working" pulse. */
+  readonly active?: boolean
+}
+
+/** A placed building's marker: pops in on placement, then breathes gently while working. */
+function BuildingMarker({ label, active }: { readonly label: string; readonly active: boolean }) {
+  return (
+    <motion.span
+      className="relative text-slate-100"
+      initial={{ scale: 0 }}
+      animate={{ scale: 1 }}
+      transition={{ type: 'spring', stiffness: 500, damping: 18 }}
+    >
+      {label}
+      {active && (
+        <motion.span
+          aria-hidden
+          className="absolute -right-1.5 -top-1.5 h-1.5 w-1.5 rounded-full bg-emerald-300"
+          animate={{ opacity: [0.3, 1, 0.3], scale: [0.85, 1.1, 0.85] }}
+          transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+        />
+      )}
+    </motion.span>
+  )
 }
 
 export interface BoardGridProps {
@@ -70,7 +97,7 @@ export function BoardGrid({
               isSelected ? 'ring-2 ring-amber-300' : 'ring-1 ring-black/20'
             } hover:brightness-125`}
           >
-            {tile.marker && <span className="text-slate-100">{tile.marker}</span>}
+            {tile.marker && <BuildingMarker label={tile.marker} active={tile.active ?? false} />}
             {isPreview && (
               <span
                 className={`absolute inset-0 flex items-center justify-center rounded-sm text-[10px] ${

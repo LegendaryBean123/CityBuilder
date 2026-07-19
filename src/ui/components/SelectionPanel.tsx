@@ -9,7 +9,11 @@ export interface ProductionLineView {
   readonly resource: string
   readonly base: number
   readonly effective: number
-  /** Adjacency contributions, e.g. [{ label: 'forest ×4', percent: 0.4 }]. */
+  /**
+   * The full modifier chain behind this output — adjacency, market, *and* staffing —
+   * each a signed percent (e.g. forest +40%, staffing −50% when understaffed). Drawn
+   * straight from the modifier stack, so it explains exactly why effective ≠ base.
+   */
   readonly bonuses: ReadonlyArray<{ readonly label: string; readonly percent: number }>
 }
 
@@ -82,11 +86,15 @@ export function SelectionPanel({
               <div className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-slate-400">
                 <span>base {formatNumber(line.base)}/s</span>
                 {line.bonuses.map((b) => (
-                  <span key={b.label} className="text-emerald-400">
-                    +{Math.round(b.percent * 100)}% {b.label}
+                  <span
+                    key={b.label}
+                    className={b.percent < 0 ? 'text-red-400' : 'text-emerald-400'}
+                  >
+                    {b.percent < 0 ? '' : '+'}
+                    {Math.round(b.percent * 100)}% {b.label}
                   </span>
                 ))}
-                {line.bonuses.length === 0 && <span>no adjacency bonus</span>}
+                {line.bonuses.length === 0 && <span>no bonuses</span>}
               </div>
             </div>
           )

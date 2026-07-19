@@ -29,8 +29,10 @@ import {
   selectLandExpansionCostText,
   selectMap,
   selectNextHintText,
+  selectOnboardingStep,
   selectOpenJobs,
   selectPopulation,
+  resourceBreakdown,
   selectResourceAmount,
   selectResourceCap,
   selectResourceRate,
@@ -40,11 +42,16 @@ import {
 import { useGameStore } from '../state/stores/gameStore'
 import { useUiStore } from '../state/stores/uiStore'
 import { ADJACENCY_MODIFIER_TYPE, MARKET_MODIFIER_TYPE } from '../systems/placement'
+import { STAFFING_MODIFIER_TYPE } from '../systems/citizens/staffing'
 import { ActionButton } from '../ui/components/ActionButton'
 import { BoardGrid, type BoardTileView } from '../ui/components/BoardGrid'
 import { CitizenBar } from '../ui/components/CitizenBar'
 import { IdlePrompt } from '../ui/components/IdlePrompt'
 import { InventoryTray, type InventoryItemView } from '../ui/components/InventoryTray'
+import { Onboarding } from '../ui/components/Onboarding'
+import { ResourceBreakdown } from '../ui/components/ResourceBreakdown'
+import { SessionMetrics } from '../ui/components/SessionMetrics'
+import { useSessionMetrics } from '../state/sessionMetrics'
 import { ResourceReadout } from '../ui/components/ResourceReadout'
 import { SelectionPanel, type ProductionLineView } from '../ui/components/SelectionPanel'
 import type { CityState } from '../types/state'
@@ -53,6 +60,17 @@ import { formatNumber } from '../utils/format'
 import { toIndex } from '../engine/spatial/grid'
 
 const resourceName = (id: string): string => registry.findResource(id)?.name ?? id
+const buildingName = (id: string): string => registry.findBuilding(id)?.name ?? id
+
+/** Format an away-duration in seconds as a compact "3h 12m" / "5m" / "40s" label. */
+function formatAway(seconds: number): string {
+  const h = Math.floor(seconds / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  const s = Math.floor(seconds % 60)
+  if (h > 0) return m > 0 ? `${h}h ${m}m` : `${h}h`
+  if (m > 0) return s > 0 ? `${m}m ${s}s` : `${m}m`
+  return `${s}s`
+}
 
 // The buyable catalog (data-driven — new buildings appear here with no code change).
 const buyable = registry.allBuildings()
@@ -63,6 +81,27 @@ const formatCost = (cost: Readonly<Record<string, number>>): string =>
 
 // The three headline resources shown in the HUD (M3).
 const HUD_RESOURCES = [WOOD, FOOD, STONE] as const
+
+// Playtest instrumentation is opt-in via `?playtest` so the default MVP stays clean
+// (Checkpoint A: observe behaviour on a shared build without cluttering everyone's UI).
+const PLAYTEST_MODE =
+  typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('playtest')
+
+/** The `?playtest` session-metrics footer (behavioral observation), or nothing by default. */
+function SessionMetricsFooter() {
+  const m = useSessionMetrics()
+  const minutes = Math.max(0, Math.floor((Date.now() - m.startedAt) / 60000))
+  return (
+    <SessionMetrics
+      placements={m.placements}
+      rearrangements={m.rearrangements}
+      removals={m.removals}
+      purchases={m.purchases}
+      expansions={m.expansions}
+      minutes={minutes}
+    />
+  )
+}
 
 // The two spatial-bonus types (M4): terrain adjacency (D11) + the Market radius aura
 // (D14). Both are "where it sits" bonuses, summed for the ghost/panel location label.
@@ -75,13 +114,28 @@ function locationBonusPercent(modifiers: readonly { type: string; value: number 
     .reduce((sum, m) => sum + m.value, 0)
 }
 
-/** One HUD resource tile — its own primitive subscriptions, so only it re-renders. */
+/** One HUD resource tile — its own primitive subscriptions, so only it re-renders.
+ *  Tapping it opens the "why this rate" breakdown (M6 legibility). */
 function HudResource({ resourceId }: { readonly resourceId: string }) {
   const amount = useGameStore(selectResourceAmount(resourceId))
   const rate = useGameStore(selectResourceRate(resourceId))
   const cap = useGameStore(selectResourceCap(resourceId))
+  const selectResource = useUiStore((s) => s.selectResource)
+  const selected = useUiStore((s) => s.selectedResourceId === resourceId)
   return (
-    <ResourceReadout name={resourceName(resourceId)} amount={amount} ratePerSec={rate} cap={cap} />
+    <button
+      type="button"
+      onClick={() => selectResource(resourceId)}
+      aria-label={`${resourceName(resourceId)} — show breakdown`}
+      className={`rounded-xl text-left transition ${selected ? 'ring-2 ring-sky-400' : 'ring-1 ring-transparent hover:ring-white/20'}`}
+    >
+      <ResourceReadout
+        name={resourceName(resourceId)}
+        amount={amount}
+        ratePerSec={rate}
+        cap={cap}
+      />
+    </button>
   )
 }
 
@@ -153,6 +207,12 @@ export function GameScreen() {
   // so this re-renders only when the advice changes, not every tick.
   const nextHintText = useGameStore(selectNextHintText)
 
+  // First-run onboarding (M6): a derived step (null once the loop is learned), plus an
+  // ephemeral session dismissal so a returning player isn't re-taught.
+  const onboardingStepId = useGameStore(selectOnboardingStep)
+  const onboardingDismissed = useUiStore((s) => s.onboardingDismissed)
+  const dismissOnboarding = useUiStore((s) => s.dismissOnboarding)
+
   // Board branches (stable refs across ticks; change only on placement — D2).
   const map = useGameStore(selectMap)
   const entities = useGameStore(selectEntities)
@@ -168,6 +228,8 @@ export function GameScreen() {
   const clearMode = useUiStore((s) => s.clearMode)
   const welcomeBack = useUiStore((s) => s.welcomeBack)
   const dismissWelcomeBack = useUiStore((s) => s.dismissWelcomeBack)
+  const selectedResourceId = useUiStore((s) => s.selectedResourceId)
+  const selectResource = useUiStore((s) => s.selectResource)
 
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
 
@@ -194,6 +256,14 @@ export function GameScreen() {
     [map, entities, inventory],
   )
 
+  // Resource breakdown for the tapped HUD tile (M6 legibility): per-building
+  // contributions + consumption. Built from the same board branches + population, so
+  // it recomputes only when placement/staffing/population change — never per tick.
+  const resourceInfo = useMemo(() => {
+    if (!selectedResourceId) return null
+    return resourceBreakdown({ ...boardCity, population }, selectedResourceId)
+  }, [selectedResourceId, boardCity, population])
+
   const entityByTile = useMemo(() => {
     const m = new Map<number, (typeof entities)[number]>()
     for (const e of entities) m.set(toIndex(e.position.x, e.position.y, map.width), e)
@@ -210,6 +280,8 @@ export function GameScreen() {
         terrain: map.tiles[toIndex(x, y, map.width)],
         entityId: ent?.id,
         marker: ent ? (registry.findBuilding(ent.defId)?.name.charAt(0) ?? '?') : undefined,
+        // "Working" = staffed (the ambient pulse cue). Unstaffed buildings sit quiet.
+        active: (ent?.workers ?? 0) > 0,
       })
     }
   }
@@ -253,17 +325,25 @@ export function GameScreen() {
     count,
   }))
 
-  // "Welcome back" summary line: net resource changes + population delta while away.
-  const welcomeBackSummary = useMemo(() => {
+  // "Welcome back" summary: what happened while away — the changes line (net
+  // resources + population), the away-duration, any newly-unlocked buildings, and a
+  // note when the 4h cap clipped the absence. Derived purely from the replay result.
+  const welcomeBackView = useMemo(() => {
     if (!welcomeBack) return null
-    const parts = Object.entries(welcomeBack.gained)
+    const changes = Object.entries(welcomeBack.gained)
       .filter(([, v]) => Math.abs(v) >= 0.5)
       .map(([id, v]) => `${v > 0 ? '+' : ''}${formatNumber(Math.floor(v))} ${resourceName(id)}`)
     if (welcomeBack.populationDelta !== 0) {
       const d = welcomeBack.populationDelta
-      parts.push(`${d > 0 ? '+' : ''}${d} ${Math.abs(d) === 1 ? 'citizen' : 'citizens'}`)
+      changes.push(`${d > 0 ? '+' : ''}${d} ${Math.abs(d) === 1 ? 'citizen' : 'citizens'}`)
     }
-    return parts.length > 0 ? `${parts.join(', ')} while away.` : null
+    const unlocked = welcomeBack.unlockedDefIds.map(buildingName)
+    return {
+      away: formatAway(welcomeBack.awaySeconds),
+      capped: welcomeBack.capped,
+      changesLine: changes.length > 0 ? `${changes.join(', ')} while away.` : null,
+      unlocked,
+    }
   }, [welcomeBack])
 
   const selectedInfo = selectedEntityId ? entityInfo(boardCity, selectedEntityId) : null
@@ -272,16 +352,55 @@ export function GameScreen() {
       resource: resourceName(o.resourceId),
       base: o.base,
       effective: o.effective,
+      // The full modifier chain (adjacency + market + staffing), skipping no-ops, so
+      // the panel explains every reason effective ≠ base — including a red −% when the
+      // building is understaffed. Reuses the stack's typed modifiers; no recomputation.
       bonuses: o.modifiers
-        .filter((m) => LOCATION_BONUS_TYPES.includes(m.type))
+        .filter((m) => m.value !== 0)
         .map((m) => ({
-          label: m.type === MARKET_MODIFIER_TYPE ? 'market' : (m.source ?? 'adjacency'),
+          label:
+            m.type === MARKET_MODIFIER_TYPE
+              ? 'market'
+              : m.type === STAFFING_MODIFIER_TYPE
+                ? 'staffing'
+                : (m.source ?? 'adjacency'),
           percent: m.value,
         })),
     })) ?? []
 
   return (
     <main className="mx-auto flex min-h-screen max-w-xl flex-col gap-5 px-4 py-8">
+      {/* Fixed to the viewport's top-right so the restart control is always in reach,
+          never scrolled out of view. Destructive, so it's a two-step confirm. */}
+      <div className="fixed right-4 top-4 z-50 flex items-center gap-2">
+        {confirmingRestart ? (
+          <>
+            <span className="rounded-lg bg-rose-500/15 px-3 py-2 text-sm text-rose-200 ring-1 ring-rose-500/30">
+              Restart from scratch? This erases your progress.
+            </span>
+            <ActionButton
+              label="Restart"
+              variant="secondary"
+              onClick={() => {
+                setConfirmingRestart(false)
+                void resetGame()
+              }}
+            />
+            <ActionButton
+              label="Cancel"
+              variant="secondary"
+              onClick={() => setConfirmingRestart(false)}
+            />
+          </>
+        ) : (
+          <ActionButton
+            label="Restart"
+            variant="secondary"
+            onClick={() => setConfirmingRestart(true)}
+          />
+        )}
+      </div>
+
       <header>
         <h1 className="text-2xl font-bold text-white">Idle City Builder</h1>
         <p className="text-sm text-slate-400">
@@ -290,13 +409,30 @@ export function GameScreen() {
         </p>
       </header>
 
-      {welcomeBack && welcomeBack.ticks > 0 && (
-        <div className="flex items-center justify-between rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-300 ring-1 ring-emerald-500/30">
-          <span>Welcome back! {welcomeBackSummary ?? 'Nothing changed while away.'}</span>
+      {onboardingStepId && !onboardingDismissed && (
+        <Onboarding step={onboardingStepId} onSkip={dismissOnboarding} />
+      )}
+
+      {welcomeBack && welcomeBack.ticks > 0 && welcomeBackView && (
+        <div className="flex items-start justify-between gap-3 rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-300 ring-1 ring-emerald-500/30">
+          <div className="flex flex-col gap-1">
+            <span>
+              Welcome back! You were away {welcomeBackView.away}.{' '}
+              {welcomeBackView.changesLine ?? 'Nothing changed while away.'}
+            </span>
+            {welcomeBackView.unlocked.length > 0 && (
+              <span className="text-emerald-200">
+                🔓 Unlocked while away: {welcomeBackView.unlocked.join(', ')}
+              </span>
+            )}
+            {welcomeBackView.capped && (
+              <span className="text-emerald-400/80">(Offline progress is capped at 4 hours.)</span>
+            )}
+          </div>
           <button
             type="button"
             onClick={dismissWelcomeBack}
-            className="ml-3 text-emerald-400 hover:text-emerald-200"
+            className="text-emerald-400 hover:text-emerald-200"
             aria-label="Dismiss"
           >
             ✕
@@ -309,6 +445,18 @@ export function GameScreen() {
           <HudResource key={id} resourceId={id} />
         ))}
       </div>
+
+      {resourceInfo && (
+        <ResourceBreakdown
+          name={resourceName(resourceInfo.resourceId)}
+          produced={resourceInfo.produced}
+          consumed={resourceInfo.consumed}
+          net={resourceInfo.net}
+          contributions={resourceInfo.contributions}
+          onPick={(entityId) => selectEntity(entityId)}
+          onClose={() => selectResource(null)}
+        />
+      )}
 
       <CitizenBar population={population} idle={idle} housingCapacity={housing} />
 
@@ -332,33 +480,7 @@ export function GameScreen() {
             clearMode()
           }}
         />
-        <ActionButton
-          label="Restart"
-          variant="secondary"
-          onClick={() => setConfirmingRestart(true)}
-        />
       </div>
-
-      {confirmingRestart && (
-        <div className="flex items-center justify-between rounded-lg bg-rose-500/15 px-4 py-3 text-sm text-rose-200 ring-1 ring-rose-500/30">
-          <span>Restart from scratch? This erases your city and progress.</span>
-          <div className="ml-3 flex shrink-0 gap-2">
-            <ActionButton
-              label="Restart"
-              variant="secondary"
-              onClick={() => {
-                setConfirmingRestart(false)
-                void resetGame()
-              }}
-            />
-            <ActionButton
-              label="Cancel"
-              variant="secondary"
-              onClick={() => setConfirmingRestart(false)}
-            />
-          </div>
-        </div>
-      )}
 
       <div className="flex flex-wrap gap-3">
         {buyable.map((def) => (
@@ -412,6 +534,8 @@ export function GameScreen() {
           onClose={() => selectEntity(null)}
         />
       )}
+
+      {PLAYTEST_MODE && <SessionMetricsFooter />}
     </main>
   )
 }

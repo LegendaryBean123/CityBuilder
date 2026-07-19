@@ -7,7 +7,13 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { dispatchIntent } from './dispatch'
 import { registry } from './runtime'
-import { selectEntities, selectInventory, selectResourceRate, selectUndoDepth } from './selectors'
+import {
+  resourceBreakdown,
+  selectEntities,
+  selectInventory,
+  selectResourceRate,
+  selectUndoDepth,
+} from './selectors'
 import { setGame, useGameStore } from './stores/gameStore'
 import { createInitialState } from '../systems/sim/pipeline'
 import { LUMBER_CAMP, WOOD } from '../content'
@@ -82,5 +88,30 @@ describe('board wiring (dispatch → runtime spatial → selectors)', () => {
     dispatchIntent({ type: 'undoSpatial' })
     expect(rate()).toBe(1) // back on plain grass
     expect(read(selectUndoDepth)).toBe(1) // the place op remains undoable
+  })
+
+  it('resourceBreakdown explains a rate as building contributions minus consumption', () => {
+    const map = useGameStore.getState().game.world.city.map
+    const plain = plainGrassTile(map)
+    for (let i = 0; i < 25; i++) dispatchIntent({ type: 'tap' })
+    dispatchIntent({ type: 'buyBuilding', defId: LUMBER_CAMP })
+    dispatchIntent({ type: 'placeBuilding', defId: LUMBER_CAMP, x: plain.x, y: plain.y })
+    staffSole()
+
+    const city = useGameStore.getState().game.world.city
+    const wood = resourceBreakdown(city, WOOD)
+    // One camp on plain grass at full staff contributes exactly its base rate, and
+    // the breakdown's net equals the HUD's rate selector (same modifier path).
+    expect(wood.contributions).toHaveLength(1)
+    expect(wood.contributions[0].amount).toBe(1)
+    expect(wood.produced).toBe(1)
+    expect(wood.consumed).toBe(0) // Wood is not consumed
+    expect(wood.net).toBe(rate())
+
+    // Food nets negative here (citizens eat, no Farm) — consumption is surfaced.
+    const food = resourceBreakdown(city, 'food')
+    expect(food.produced).toBe(0)
+    expect(food.consumed).toBeGreaterThan(0)
+    expect(food.net).toBeLessThan(0)
   })
 })

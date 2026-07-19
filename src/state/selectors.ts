@@ -23,6 +23,7 @@ import { foodConsumptionRate } from '../systems/citizens/population'
 import { isBuildingUnlocked, unmetRequirements } from '../systems/unlocks/unlocks'
 import { canExpandLand, isBoardMaxed, landExpansionCost } from '../systems/placement/land'
 import { nextHint } from '../systems/advisor/advisor'
+import { onboardingStep, type OnboardingStep } from '../systems/onboarding/onboarding'
 import { FOOD } from '../content'
 import { registry, spatial } from './runtime'
 import type { CityState, EntityState, Inventory, MapState } from '../types/state'
@@ -157,6 +158,10 @@ export const selectLandExpansionCostText = (s: GameStoreState): string | null =>
 export const selectNextHintText = (s: GameStoreState): string =>
   nextHint(s.game.world.city, registry, spatial).text
 
+/** The first-run onboarding step to teach, or null once the loop is learned (M6). */
+export const selectOnboardingStep = (s: GameStoreState): OnboardingStep | null =>
+  onboardingStep(s.game.world.city, registry)
+
 // ── Derived board info (helpers, not store selectors) ────────────────────────
 // Pure over a CityState; they pull registry + the cached spatial service so the UI
 // and the sim compute placement/production the same way (one source of truth).
@@ -185,6 +190,51 @@ export function entityInfo(city: CityState, entityId: string): EntityInfo | null
     workers: entity.workers,
     workerCapacity: workforceCapacity(def),
   }
+}
+
+/** One building's positive contribution to a resource's gross production rate. */
+export interface ResourceContribution {
+  readonly entityId: string
+  readonly name: string
+  readonly position: { readonly x: number; readonly y: number }
+  /** Effective per-second this building adds to the resource (post-modifier). */
+  readonly amount: number
+}
+
+/**
+ * Why a resource's net rate is what it is (§7.3 legibility): every producing
+ * building's contribution, minus consumption (Food drain), netting to the figure
+ * the HUD shows. Built entirely from `entityProduction` + `foodConsumptionRate` — the
+ * *same* functions production and the HUD rate use — so the breakdown can never drift
+ * from the applied rate. Pure; no new stored state.
+ */
+export interface ResourceBreakdownInfo {
+  readonly resourceId: string
+  readonly produced: number
+  readonly consumed: number
+  readonly net: number
+  readonly contributions: readonly ResourceContribution[]
+}
+
+/** The per-building + consumption breakdown behind a resource's net rate (tap-a-resource legibility). */
+export function resourceBreakdown(city: CityState, resourceId: string): ResourceBreakdownInfo {
+  const contributions: ResourceContribution[] = []
+  let produced = 0
+  for (const entity of city.entities) {
+    for (const output of entityProduction(entity, city, registry, spatial)) {
+      if (output.resourceId !== resourceId || output.effective <= 0) continue
+      produced += output.effective
+      contributions.push({
+        entityId: entity.id,
+        name: registry.findBuilding(entity.defId)?.name ?? entity.defId,
+        position: entity.position,
+        amount: output.effective,
+      })
+    }
+  }
+  contributions.sort((a, b) => b.amount - a.amount)
+  const consumed = resourceId === FOOD ? foodConsumptionRate(city) : 0
+  return { resourceId, produced, consumed, net: produced - consumed, contributions }
 }
 
 export interface PlacementPreview {

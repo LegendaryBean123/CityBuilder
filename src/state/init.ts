@@ -3,8 +3,8 @@
 // on mount. Everything time/storage-facing (Date.now, IndexedDB) lives here in
 // `state/`, never in the sim.
 
-import { computeOffline } from '../persistence/offline'
-import { clearSave, loadGame } from '../persistence/save'
+import { clearSave } from '../persistence/save'
+import { loadAndReplay } from '../persistence/session'
 import type { StorageAdapter } from '../persistence/storage/adapter'
 import {
   createIndexedDbAdapter,
@@ -14,6 +14,7 @@ import { createMemoryAdapter } from '../persistence/storage/memoryAdapter'
 import { createInitialState } from '../systems/sim/pipeline'
 import { startAutosave, stopAutosave } from './autosave'
 import { startGameLoop, stopGameLoop } from './gameLoop'
+import { resetSessionMetrics, startSessionMetrics, stopSessionMetrics } from './sessionMetrics'
 import { PINNED_SEED, registry, tickSteps } from './runtime'
 import { setGame } from './stores/gameStore'
 import { useUiStore } from './stores/uiStore'
@@ -30,26 +31,29 @@ export function defaultAdapter(): StorageAdapter {
  * `stop()` should be called on teardown.
  */
 export async function initGame(adapter: StorageAdapter = defaultAdapter()): Promise<void> {
-  const loaded = await loadGame(adapter, registry, PINNED_SEED)
+  // Load + replay the offline span + commit the caught-up state (so the span is
+  // consumed exactly once — see loadAndReplay). Date.now() is read here, in state/,
+  // never in the sim.
+  const loaded = await loadAndReplay(adapter, registry, PINNED_SEED, tickSteps, Date.now())
 
   if (loaded) {
-    const elapsedMs = Date.now() - loaded.savedAt
-    const { state, summary } = computeOffline(loaded.state, elapsedMs, tickSteps)
-    setGame(state)
-    if (summary.ticks > 0) {
-      useUiStore.getState().showWelcomeBack(summary)
+    setGame(loaded.state)
+    if (loaded.summary.ticks > 0) {
+      useUiStore.getState().showWelcomeBack(loaded.summary)
     }
   }
   // No save → keep the store's initial state (set at store creation).
 
   startAutosave(adapter)
+  startSessionMetrics()
   startGameLoop()
 }
 
-/** Tear down loop + autosave (used on app unmount and in tests). */
+/** Tear down loop + autosave + metrics (used on app unmount and in tests). */
 export function stopGame(): void {
   stopGameLoop()
   stopAutosave()
+  stopSessionMetrics()
 }
 
 /**
@@ -66,6 +70,8 @@ export async function resetGame(adapter: StorageAdapter = defaultAdapter()): Pro
   await clearSave(adapter)
   setGame(createInitialState(registry, PINNED_SEED))
   useUiStore.getState().reset()
+  resetSessionMetrics()
   startAutosave(adapter)
+  startSessionMetrics()
   startGameLoop()
 }
