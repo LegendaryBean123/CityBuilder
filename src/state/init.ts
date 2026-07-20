@@ -57,18 +57,33 @@ export function stopGame(): void {
 }
 
 /**
+ * A fresh world seed for a player-initiated restart — wall-clock-derived so each
+ * restart rolls a *new* map instead of the same one. Wall-clock reads belong here in
+ * `state/`, never in the sim; the sim only ever receives an already-chosen seed. The
+ * generator's mix32 avalanches adjacent seeds, so even restarts a millisecond apart
+ * produce entirely different terrain.
+ */
+function freshSeed(): number {
+  return Date.now() >>> 0
+}
+
+/**
  * Player-initiated restart: wipe the game back to a fresh first-launch state. We
  * stop the loop + autosave *first* so nothing re-persists the old state mid-reset,
  * delete the save on disk, then drop a brand-new initial state into both stores and
- * bring the loop back up. Uses the same pinned seed as a clean install, so a restart
- * is indistinguishable from having never played. (Whole-GameState replacement lives
- * here in `state/`, not in an intent — intents are deterministic sim writes over the
- * city, not storage-touching lifecycle events.)
+ * bring the loop back up. Rolls a *new* seed each press (so the restarted city gets a
+ * different map — unlike a clean install, which uses the pinned playtest seed); pass an
+ * explicit `seed` to make a restart reproducible (tests, "replay this map"). (Whole-
+ * GameState replacement lives here in `state/`, not in an intent — intents are
+ * deterministic sim writes over the city, not storage-touching lifecycle events.)
  */
-export async function resetGame(adapter: StorageAdapter = defaultAdapter()): Promise<void> {
+export async function resetGame(
+  adapter: StorageAdapter = defaultAdapter(),
+  seed: number = freshSeed(),
+): Promise<void> {
   stopGame()
   await clearSave(adapter)
-  setGame(createInitialState(registry, PINNED_SEED))
+  setGame(createInitialState(registry, seed))
   useUiStore.getState().reset()
   resetSessionMetrics()
   startAutosave(adapter)
