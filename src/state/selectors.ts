@@ -4,11 +4,8 @@
 // Derived values (rates, affordability, counts) are computed here, never stored.
 
 import { canAfford } from '../systems/economy/economy'
-import {
-  entityProduction,
-  productionRates,
-  type OutputBreakdown,
-} from '../systems/production/production'
+import { consumptionRates, netProductionRates } from '../systems/economy/rates'
+import { entityProduction, type OutputBreakdown } from '../systems/production/production'
 import { canPlace, canMove, type Placeability } from '../systems/placement'
 import {
   assignedCitizens,
@@ -19,12 +16,10 @@ import {
   openJobs,
   workforceCapacity,
 } from '../systems/citizens/citizens'
-import { foodConsumptionRate } from '../systems/citizens/population'
 import { isBuildingUnlocked, unmetRequirements } from '../systems/unlocks/unlocks'
 import { canExpandLand, isBoardMaxed, landExpansionCost } from '../systems/placement/land'
 import { nextHint } from '../systems/advisor/advisor'
 import { onboardingStep, type OnboardingStep } from '../systems/onboarding/onboarding'
-import { FOOD } from '../content'
 import { registry, spatial } from './runtime'
 import type { CityState, EntityState, Inventory, MapState } from '../types/state'
 import type { GameStoreState } from './stores/gameStore'
@@ -43,16 +38,14 @@ export const selectResourceCap =
 
 /**
  * Net production rate per second for a resource (derived through the modifier
- * stack). For Food this subtracts citizen consumption, so the HUD shows the *net*
- * flow (can be negative → a food deficit the player must fix).
+ * stack). Consumption (the citizen food drain today; M7 recipe inputs next) is
+ * subtracted generically via `netProductionRates` — no per-resource branch here — so
+ * the HUD shows the *net* flow (can be negative → a deficit the player must fix).
  */
 export const selectResourceRate =
   (resourceId: string) =>
-  (s: GameStoreState): number => {
-    const city = s.game.world.city
-    const production = productionRates(city, registry, spatial)[resourceId] ?? 0
-    return resourceId === FOOD ? production - foodConsumptionRate(city) : production
-  }
+  (s: GameStoreState): number =>
+    netProductionRates(s.game.world.city, registry, spatial)[resourceId] ?? 0
 
 /** How many of a given building the player owns. */
 export const selectBuildingCount =
@@ -233,7 +226,7 @@ export function resourceBreakdown(city: CityState, resourceId: string): Resource
     }
   }
   contributions.sort((a, b) => b.amount - a.amount)
-  const consumed = resourceId === FOOD ? foodConsumptionRate(city) : 0
+  const consumed = consumptionRates(city)[resourceId] ?? 0
   return { resourceId, produced, consumed, net: produced - consumed, contributions }
 }
 
