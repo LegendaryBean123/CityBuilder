@@ -16,5 +16,18 @@ export default defineConfig({
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     // Registers jest-dom matchers and React unmount-between-tests cleanup.
     setupFiles: ['./src/test/setup.ts'],
+    server: {
+      deps: {
+        // Cold-cache guard for the whole suite. `setup.ts` imports the testing-library
+        // packages at top level and calls `afterEach`. On a cold `node_modules/.vite`
+        // cache, Vite's dep-optimizer pre-bundles those deps and can hand the setup file a
+        // *second* copy of Vitest's hook registry — so `afterEach` binds to a runner that
+        // isn't the active one and throws "Vitest failed to find the current suite",
+        // failing all 44 files on the first invocation (a warm retry then passes). Routing
+        // them through Vite's module graph instead of the optimizer keeps a single Vitest
+        // instance, so a one-shot cold CI run is deterministic.
+        inline: [/@testing-library\//, /jest-dom/],
+      },
+    },
   },
 })

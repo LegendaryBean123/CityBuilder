@@ -13,6 +13,7 @@ import {
   isBoardMaxed,
   landExpansionCost,
 } from './land'
+import { terrainAt } from './mapGen'
 import { placeBuilding, undoSpatial } from './placement'
 import { createInitialCity } from '../sim/pipeline'
 import { createSpatialService } from '../../engine/spatial/spatialService'
@@ -128,10 +129,29 @@ describe('land expansion — origin-preserving board growth (M4)', () => {
     expect(a.rng).toEqual(b.rng)
   })
 
-  it('growMap advances the rng cursor (frontier features are drawn deterministically)', () => {
+  it('growMap consumes no rng draws (frontier is sampled from the coordinate field)', () => {
     const before = richCity(7)
     const { rng } = growMap(before.map, EXPANSION_STEP, EXPANSION_STEP, before.rng)
-    expect(rng.cursor).toBeGreaterThan(before.rng.cursor)
+    expect(rng).toEqual(before.rng) // cursor and seed both unchanged
+  })
+
+  it('terrain is continuous across the seam: the frontier reveals more of the same field', () => {
+    // The user-visible win — after expanding, every new frontier tile equals what the
+    // shared terrainAt(seed, x, y) field predicts, so a forest clump or river that
+    // reached the old edge keeps going into the new land instead of stopping.
+    const before = richCity(7) // a real generated board (not the all-grass override)
+    const gen = createInitialCity(registry, 7)
+    const seed = gen.rng.seed
+    const grown = growMap(gen.map, EXPANSION_STEP, EXPANSION_STEP, gen.rng).map
+    for (let y = 0; y < grown.height; y++) {
+      for (let x = 0; x < grown.width; x++) {
+        const isFrontier = x >= gen.map.width || y >= gen.map.height
+        if (isFrontier) {
+          expect(grown.tiles[toIndex(x, y, grown.width)]).toBe(terrainAt(seed, x, y))
+        }
+      }
+    }
+    expect(before.map.width).toBe(gen.map.width) // sanity: richCity is same-size as gen
   })
 
   it('invalidates the spatial cache: the index reflects the larger board (D10 map-identity)', () => {

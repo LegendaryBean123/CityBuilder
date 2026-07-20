@@ -19,40 +19,33 @@
 //     buildable frontier. Expansion is itself a *purchase* (it debits resources),
 //     so — like `buyBuilding` — it is deliberately not on the spatial-undo stack;
 //     undo stays economy-free (D5).
+//
+// Frontier terrain comes from the *same* `terrainAt(seed, x, y)` field the initial
+// map is generated from (mapGen.ts). Because that field is a pure function of world
+// coordinates, the new right/bottom band simply reveals more of the one continuous
+// world — a forest clump or the river that reached the old edge keeps going into the
+// new land instead of stopping at the seam. Sampling consumes no RNG draws, so the
+// threaded RngState is returned unchanged.
 
 import type { CityState, MapState, RngState } from '../../types/state'
-import { nextInt } from '../../engine/rng/rng'
-import { inBounds, toIndex, type GridDims } from '../../engine/spatial/grid'
-import { clamp } from '../../utils/math'
-import { FOREST, GRASS, ROCK, WOOD, STONE } from '../../content'
+import { toIndex } from '../../engine/spatial/grid'
+import { WOOD, STONE } from '../../content'
 import { canAfford, spend } from '../economy/economy'
-import { BOARD_WIDTH } from './mapGen'
+import { BOARD_WIDTH, terrainAt } from './mapGen'
 
-// [tuning] Each purchase adds this many tiles to *each* dimension (8×8 → 10×10 → …).
-export const EXPANSION_STEP = 2
+// [tuning] Each purchase adds this many tiles to *each* dimension (8×8 → 9×9 → …).
+// A step of 1 makes expansion a fine-grained brake: one ring of frontier at a time.
+export const EXPANSION_STEP = 1
 
 // [tuning] The board never grows past this — land is a *brake*, not an infinite
-// canvas. 16×16 (four expansions) keeps a large-city layout bounded and the tick cheap.
+// canvas. 16×16 (eight expansions at the 1-tile step) keeps a large-city layout
+// bounded and the tick cheap.
 export const MAX_BOARD_SIZE = 16
 
 // [tuning] Base expansion cost, escalating linearly with how many you've already
 // bought, so each parcel is a real economic decision (the brake bites harder later).
 const BASE_WOOD_COST = 100
 const BASE_STONE_COST = 40
-
-// [tuning] Frontier feature budget per expansion — a little new forest/rock so each
-// parcel opens *new* adjacency decisions, not just blank grass.
-const FRONTIER_FOREST_STEPS = 3
-const FRONTIER_ROCKS = 1
-
-// Orthogonal walk offsets for growing a forest cluster (N/E/S/W). Local to
-// generation, like mapGen's — this paints terrain, it never branches on it.
-const WALK: ReadonlyArray<readonly [number, number]> = [
-  [0, -1],
-  [1, 0],
-  [0, 1],
-  [-1, 0],
-]
 
 /** How many expansions the current board reflects (derived from its size — no stored count). */
 export function expansionsPurchased(city: CityState): number {
@@ -82,9 +75,11 @@ export function canExpandLand(city: CityState): boolean {
 
 /**
  * Grow a map by `addW`×`addH`, preserving every existing tile at its (x,y) and
- * painting deterministic terrain onto the new frontier (the L-shaped region outside
- * the old bounds). Threads and returns the advanced RNG so the caller continues the
- * same sequence. Features land only on frontier grass, so nothing existing changes.
+ * filling the new frontier (the L-shaped region outside the old bounds) from the
+ * shared `terrainAt(seed, x, y)` field. Existing tiles are copied verbatim (never
+ * re-sampled) so nothing already on the board can change; the frontier samples the
+ * same continuous world, so forests and the river flow across the seam. Sampling
+ * consumes no RNG draws, so `rng` is returned unchanged.
  */
 export function growMap(
   map: MapState,
@@ -94,56 +89,19 @@ export function growMap(
 ): { map: MapState; rng: RngState } {
   const width = map.width + addW
   const height = map.height + addH
-  const dims: GridDims = { width, height }
-  const tiles: string[] = new Array<string>(width * height).fill(GRASS)
+  const tiles: string[] = new Array<string>(width * height)
 
-  // Copy old terrain into the same coordinates (origin-preserving).
-  for (let y = 0; y < map.height; y++) {
-    for (let x = 0; x < map.width; x++) {
-      tiles[toIndex(x, y, width)] = map.tiles[toIndex(x, y, map.width)]
-    }
-  }
-
-  const isFrontier = (x: number, y: number): boolean => x >= map.width || y >= map.height
-  const paintFrontierGrass = (x: number, y: number, terrain: string): void => {
-    if (!inBounds(x, y, dims) || !isFrontier(x, y)) return
-    const i = toIndex(x, y, width)
-    if (tiles[i] === GRASS) tiles[i] = terrain // never overwrite a placed feature
-  }
-
-  // Collect frontier tiles so features are seeded *within* the new land, deterministically.
-  const frontier: { x: number; y: number }[] = []
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      if (isFrontier(x, y)) frontier.push({ x, y })
+      const isFrontier = x >= map.width || y >= map.height
+      // Origin-preserving: old region copied verbatim; new band sampled from the field.
+      tiles[toIndex(x, y, width)] = isFrontier
+        ? terrainAt(rng.seed, x, y)
+        : map.tiles[toIndex(x, y, map.width)]
     }
   }
 
-  let state = rng
-  if (frontier.length > 0) {
-    // A forest cluster grown by a short orthogonal walk from a frontier seed tile.
-    const pick = nextInt(state, 0, frontier.length - 1)
-    state = pick.state
-    let cx = frontier[pick.value].x
-    let cy = frontier[pick.value].y
-    for (let step = 0; step < FRONTIER_FOREST_STEPS; step++) {
-      paintFrontierGrass(cx, cy, FOREST)
-      const dir = nextInt(state, 0, 3)
-      state = dir.state
-      const [dx, dy] = WALK[dir.value]
-      cx = clamp(cx + dx, 0, width - 1)
-      cy = clamp(cy + dy, 0, height - 1)
-    }
-
-    // Scattered rock node(s) on the frontier.
-    for (let r = 0; r < FRONTIER_ROCKS; r++) {
-      const rp = nextInt(state, 0, frontier.length - 1)
-      state = rp.state
-      paintFrontierGrass(frontier[rp.value].x, frontier[rp.value].y, ROCK)
-    }
-  }
-
-  return { map: { width, height, tiles }, rng: state }
+  return { map: { width, height, tiles }, rng }
 }
 
 export interface ExpandResult {

@@ -237,32 +237,28 @@ export function GameScreen() {
   // a single click. This is pure view state — it never touches the sim.
   const [confirmingRestart, setConfirmingRestart] = useState(false)
 
-  // A resource-free view of the city for preview/inspect: built only from the
-  // stable board branches, so it (and the cached spatial index it reuses) does not
-  // churn every tick. canPlace/entityProduction read only these fields.
-  const boardCity = useMemo<CityState>(
-    () =>
-      ({
-        map,
-        entities,
-        inventory,
-        resources: {},
-        population: 0,
-        growth: 0,
-        nextEntityId: 0,
-        undo: [],
-        rng: { seed: 0, cursor: 0 },
-      }) as CityState,
-    [map, entities, inventory],
-  )
+  // The city snapshot for preview/inspect (placement forecasts, the selection panel,
+  // resource breakdowns). Board identity + population come from the reactive selectors
+  // above (so it always matches what this screen rendered with); the resource ledger and
+  // sim bookkeeping come from the live sim state via getState(). Crucially it carries the
+  // *real* resources — not a fake empty ledger — so ledger-reading production (M7's
+  // input-consuming recipes) forecasts against actual stock. Memoised on the stable board
+  // branches + population, it refreshes at exactly the cadence that changes a *rate*
+  // (place/move/remove, staffing, inventory, population) and never forces a per-tick
+  // re-render. Resource *amounts* drift between those events, which is fine: forecasts
+  // assume availability (like the full-staffing preview), and rates don't depend on amounts.
+  const boardCity = useMemo<CityState>(() => {
+    const { resources, growth, nextEntityId, undo, rng } = useGameStore.getState().game.world.city
+    return { map, entities, inventory, population, resources, growth, nextEntityId, undo, rng }
+  }, [map, entities, inventory, population])
 
   // Resource breakdown for the tapped HUD tile (M6 legibility): per-building
-  // contributions + consumption. Built from the same board branches + population, so
-  // it recomputes only when placement/staffing/population change — never per tick.
+  // contributions + consumption, from the same snapshot — recomputes only when a rate
+  // could have changed, never per tick.
   const resourceInfo = useMemo(() => {
     if (!selectedResourceId) return null
-    return resourceBreakdown({ ...boardCity, population }, selectedResourceId)
-  }, [selectedResourceId, boardCity, population])
+    return resourceBreakdown(boardCity, selectedResourceId)
+  }, [selectedResourceId, boardCity])
 
   const entityByTile = useMemo(() => {
     const m = new Map<number, (typeof entities)[number]>()

@@ -15,8 +15,7 @@ import type { CityState } from '../../types/state'
 import type { ContentRegistry } from '../../engine/registry/registry'
 import type { SpatialService } from '../../engine/spatial/spatialService'
 import { FOOD, WOOD } from '../../content'
-import { productionRates } from '../production/production'
-import { foodConsumptionRate } from '../citizens/population'
+import { consumptionRates, netProductionRates } from '../economy/rates'
 import { DECLINE_SECONDS, housingCapacity, idleCitizens, openJobs } from '../citizens/citizens'
 import { canAfford } from '../economy/economy'
 import { unlockedBuildings } from '../unlocks/unlocks'
@@ -108,9 +107,8 @@ export function nextHint(
 
   // Food trending down with a thin buffer → decline is coming. (No idle worker was
   // available above to just staff a farm, so the fix is more/again-staffed food.)
-  const foodProduction = productionRates(city, registry, spatial)[FOOD] ?? 0
-  const consumption = foodConsumptionRate(city)
-  const foodNet = foodProduction - consumption
+  const consumption = consumptionRates(city)[FOOD] ?? 0
+  const foodNet = netProductionRates(city, registry, spatial)[FOOD] ?? 0
   const foodAmount = city.resources[FOOD]?.amount ?? 0
   if (foodNet < 0 && foodAmount < consumption * DECLINE_SECONDS) {
     return { kind: 'starving', text: 'Food is running low — build or staff a Farm.' }

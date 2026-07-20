@@ -17,8 +17,13 @@ export function createRngState(seed: number): RngState {
   return { seed: seed >>> 0, cursor: 0 }
 }
 
-/** Mix a 32-bit integer to a well-distributed 32-bit integer (splitmix32 finalizer). */
-function mix32(n: number): number {
+/**
+ * Mix a 32-bit integer to a well-distributed 32-bit integer (splitmix32 finalizer).
+ * Exported as the project's one audited uint32 hash: the seeded RNG draws from it, and
+ * the coordinate-based terrain noise (`engine/noise`) hashes lattice points with it, so
+ * both share the same avalanche without a second bespoke mixer.
+ */
+export function mix32(n: number): number {
   let z = n >>> 0
   z = (z ^ (z >>> 16)) >>> 0
   z = Math.imul(z, 0x21f0aaad) >>> 0
