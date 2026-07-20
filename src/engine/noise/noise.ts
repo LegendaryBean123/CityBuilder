@@ -53,9 +53,7 @@ const SEED_STRIDE = 0x85ebca6b
  */
 export function latticeValue(seed: number, xi: number, yi: number): number {
   const h = mix32(
-    (mix32((seed + Math.imul(SEED_STRIDE, 1)) >>> 0) +
-      Math.imul(yi | 0, Y_STRIDE) +
-      (xi | 0)) >>>
+    (mix32((seed + Math.imul(SEED_STRIDE, 1)) >>> 0) + Math.imul(yi | 0, Y_STRIDE) + (xi | 0)) >>>
       0,
   )
   return h / 0x100000000 // → [0, 1), same convention as rng.nextFloat
