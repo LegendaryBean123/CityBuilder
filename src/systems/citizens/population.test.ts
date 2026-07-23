@@ -108,6 +108,26 @@ describe('population decline (famine or overcrowding), recoverable', () => {
     expect(after.population).toBe(1) // floor (no housing → max(1, 0))
     expect(assignedCitizens(after)).toBeLessThanOrEqual(after.population)
   })
+
+  it('emits a workerAssignmentChanged when a decline sheds workers (not silent — M3/M8)', () => {
+    // 2 citizens both staffing a camp, no food: the tick that drops population below the
+    // assigned count must surface the freed worker as an event, not mutate `workers` quietly.
+    let city = makeCity({ population: 2, food: 0, entities: [ent('c1', LUMBER_CAMP, 2)] })
+    const freed: number[] = []
+    for (let i = 0; i < 60; i++) {
+      const { city: next, events } = resolvePopulation(city, 1, registry)
+      for (const e of events)
+        if (e.type === 'workerAssignmentChanged') {
+          expect(e.entityId).toBe('c1')
+          expect(e.delta).toBeLessThan(0)
+          freed.push(e.delta)
+        }
+      city = next
+    }
+    // Population fell from 2 to the floor of 1, so exactly one worker was freed in total.
+    expect(freed.reduce((a, b) => a + b, 0)).toBe(-1)
+    expect(assignedCitizens(city)).toBe(1)
+  })
 })
 
 describe('recovery floor (D12): no unrecoverable death spiral', () => {

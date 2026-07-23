@@ -11,7 +11,7 @@
 // optimize), so following the hint walks the player through Buy More → Expand →
 // Rearrange → Unlock.
 
-import type { CityState } from '../../types/state'
+import type { CityState, EntityState, MapState } from '../../types/state'
 import type { ContentRegistry } from '../../engine/registry/registry'
 import type { SpatialService } from '../../engine/spatial/spatialService'
 import { FOOD, WOOD } from '../../content'
@@ -39,12 +39,27 @@ export interface NextHint {
   readonly text: string
 }
 
+// Memo for the empty-tile scan (the D10 identity pattern, like the spatial index and
+// productionRates caches). Buildable-tile count is a pure function of `(map, entities)`,
+// so it changes only on a placement/expansion op — but `nextHint` runs on every store
+// update (every tick) via `selectNextHintText`, and the full-board scan was the M4
+// "per-tick recompute" cost here. Keyed on the entities array with a nested map check; a
+// hit equals a recompute, and concurrent boards stay isolated via the WeakMap.
+interface EmptyTilesCacheEntry {
+  readonly map: MapState
+  readonly free: number
+}
+const emptyTilesCache = new WeakMap<ReadonlyArray<EntityState>, EmptyTilesCacheEntry>()
+
 /** Count of empty, buildable tiles left on the board — 0 means "expand or rearrange". */
 function buildableEmptyTiles(
   city: CityState,
   registry: ContentRegistry,
   spatial: SpatialService,
 ): number {
+  const cached = emptyTilesCache.get(city.entities)
+  if (cached && cached.map === city.map) return cached.free
+
   const index = spatial.index(city.map, city.entities)
   let free = 0
   for (let y = 0; y < city.map.height; y++) {
@@ -53,6 +68,7 @@ function buildableEmptyTiles(
       if (terrain?.buildable && !index.isOccupied(x, y)) free++
     }
   }
+  emptyTilesCache.set(city.entities, { map: city.map, free })
   return free
 }
 

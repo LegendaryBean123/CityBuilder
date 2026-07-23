@@ -158,8 +158,14 @@ function applyIntent(
       return next
     }
     case 'removeBuilding': {
-      const { city: next, ok } = removeBuilding(city, intent.entityId)
-      if (ok) emit({ type: 'buildingRemoved', entityId: intent.entityId })
+      const { city: next, ok, entity } = removeBuilding(city, intent.entityId)
+      if (ok) {
+        emit({ type: 'buildingRemoved', entityId: intent.entityId })
+        // Removing a staffed building frees its workers — emit the labour delta so it
+        // isn't a silent unstaffing (M3 debt; matters for M8 stats).
+        if (entity && entity.workers > 0)
+          emit({ type: 'workerAssignmentChanged', entityId: entity.id, delta: -entity.workers })
+      }
       return next
     }
     case 'undoSpatial': {

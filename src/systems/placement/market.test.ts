@@ -43,27 +43,24 @@ const market = (id: string, x: number, y: number): EntityState => ({
 })
 
 describe('Market radius aura — the second adjacency system (D14)', () => {
-  it('boosts a producer within radius via a type:market modifier (reusing the radius query)', () => {
-    const spatial = createSpatialService()
+  it('boosts a producer within radius via a type:market modifier (O(1) Chebyshev coverage)', () => {
     // Market at (1,1), camp two tiles away at (3,1): Chebyshev distance 2 ≤ radius 2.
     const c = grassCity([camp('e1', 3, 1), market('m1', 1, 1)])
-    const mods = marketModifiers(c.entities[0], c, registry, spatial)
+    const mods = marketModifiers(c.entities[0], c, registry)
     expect(mods).toEqual([
       { type: MARKET_MODIFIER_TYPE, op: 'percent', value: 0.15, source: MARKET },
     ])
   })
 
   it('does NOT boost a producer outside the radius', () => {
-    const spatial = createSpatialService()
     // Camp at (5,1) is Chebyshev distance 4 from the market — out of a radius-2 aura.
     const c = grassCity([camp('e1', 5, 1), market('m1', 1, 1)])
-    expect(marketModifiers(c.entities[0], c, registry, spatial)).toEqual([])
+    expect(marketModifiers(c.entities[0], c, registry)).toEqual([])
   })
 
   it('a market never boosts itself', () => {
-    const spatial = createSpatialService()
     const c = grassCity([market('m1', 1, 1)])
-    expect(marketModifiers(c.entities[0], c, registry, spatial)).toEqual([])
+    expect(marketModifiers(c.entities[0], c, registry)).toEqual([])
   })
 
   it('two overlapping markets stack additively within the market type (D4)', () => {
@@ -98,7 +95,7 @@ describe('Market radius aura — the second adjacency system (D14)', () => {
   it('no markets on the board → no market modifiers (zero regression to M3 production)', () => {
     const spatial = createSpatialService()
     const c = grassCity([camp('e1', 2, 2)])
-    expect(marketModifiers(c.entities[0], c, registry, spatial)).toEqual([])
+    expect(marketModifiers(c.entities[0], c, registry)).toEqual([])
     expect(entityProduction(c.entities[0], c, registry, spatial)[0].effective).toBe(1)
   })
 })

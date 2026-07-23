@@ -11,7 +11,7 @@
 // possible, so there is no unrecoverable death spiral.
 
 import type { CityState } from '../../types/state'
-import type { PopulationChangedEvent } from '../../types/events'
+import type { PopulationChangedEvent, SimEvent } from '../../types/events'
 import type { ContentRegistry } from '../../engine/registry/registry'
 import { FOOD } from '../../content/resources'
 import { addResource } from '../economy/economy'
@@ -31,7 +31,8 @@ export function foodConsumptionRate(city: CityState): number {
 
 export interface PopulationResult {
   readonly city: CityState
-  readonly events: readonly PopulationChangedEvent[]
+  /** Births/deaths this tick, plus any `workerAssignmentChanged` from decline reconciliation. */
+  readonly events: readonly SimEvent[]
 }
 
 /** Move `value` toward 0 by at most `by` (settle the accumulator at a stable equilibrium). */
@@ -93,7 +94,8 @@ export function resolvePopulation(
   growth = Math.max(-DECLINE_SECONDS, Math.min(GROWTH_SECONDS, growth))
 
   next = { ...next, population, growth }
-  // A decline can leave more workers assigned than citizens remain — free the excess.
-  next = reconcileWorkers(next)
-  return { city: next, events }
+  // A decline can leave more workers assigned than citizens remain — free the excess,
+  // emitting a workerAssignmentChanged per building that shed workers (no longer silent).
+  const reconciled = reconcileWorkers(next)
+  return { city: reconciled.city, events: [...events, ...reconciled.events] }
 }

@@ -12,6 +12,7 @@
 import type { BuildingDef } from '../../types/content'
 import type { CityState, EntityState } from '../../types/state'
 import type { ContentRegistry } from '../../engine/registry/registry'
+import type { WorkerAssignmentChangedEvent } from '../../types/events'
 
 // ── Tuning (subject to balance) ──────────────────────────────────────────────
 
@@ -142,26 +143,39 @@ export function unassignWorker(city: CityState, entityId: string): StaffingResul
   return withEntity(city, entityId, (e) => (e.workers > 0 ? { ...e, workers: e.workers - 1 } : e))
 }
 
+export interface ReconcileResult {
+  readonly city: CityState
+  /**
+   * One `workerAssignmentChanged` per building that shed workers (delta = −dropped).
+   * Empty when nothing needed unassigning. Surfacing these closes the M3 "silent
+   * unstaffing" gap: a famine that frees workers is now visible to event subscribers
+   * (M8 stats) instead of quietly mutating `workers`. `delta` here can be < −1 (a
+   * decline can drop several from one building at once).
+   */
+  readonly events: readonly WorkerAssignmentChangedEvent[]
+}
+
 /**
  * Ensure `Σ workers ≤ population` after a decline: if citizens were lost while
  * fully employed, unassign from placed buildings in array order until the pool
- * balances. Deterministic; returns the same city when nothing needs unassigning.
+ * balances. Deterministic; returns the same city (and no events) when nothing needs
+ * unassigning. Each building that loses workers emits a `workerAssignmentChanged`.
  */
-export function reconcileWorkers(city: CityState): CityState {
+export function reconcileWorkers(city: CityState): ReconcileResult {
   let excess = assignedCitizens(city) - city.population
-  if (excess <= 0) return city
+  if (excess <= 0) return { city, events: [] }
 
   const entities: EntityState[] = []
-  let changed = false
+  const events: WorkerAssignmentChangedEvent[] = []
   for (const e of city.entities) {
     if (excess > 0 && e.workers > 0) {
       const drop = Math.min(e.workers, excess)
       excess -= drop
       entities.push({ ...e, workers: e.workers - drop })
-      changed = true
+      events.push({ type: 'workerAssignmentChanged', entityId: e.id, delta: -drop })
     } else {
       entities.push(e)
     }
   }
-  return changed ? { ...city, entities } : city
+  return events.length > 0 ? { city: { ...city, entities }, events } : { city, events: [] }
 }

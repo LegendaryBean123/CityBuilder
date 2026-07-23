@@ -48,7 +48,11 @@ export interface BuildingRemovedEvent {
   readonly entityId: string
 }
 
-/** A worker was assigned to (delta +1) or freed from (delta −1) a building (M3). */
+/**
+ * A building's assigned-worker count changed (M3). A manual assign/unassign is ±1; a
+ * building removal or a famine-driven decline frees several at once, so `delta` can be
+ * < −1 (all its workers leave in one event). Positive = workers added, negative = freed.
+ */
 export interface WorkerAssignmentChangedEvent {
   readonly type: 'workerAssignmentChanged'
   readonly entityId: string

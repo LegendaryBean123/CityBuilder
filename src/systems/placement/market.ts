@@ -13,7 +13,6 @@
 import type { CityState, EntityState } from '../../types/state'
 import type { BuildingDef, ServiceAuraComponent } from '../../types/content'
 import type { ContentRegistry } from '../../engine/registry/registry'
-import type { SpatialService } from '../../engine/spatial/spatialService'
 import type { Modifier } from '../../engine/modifiers/modifierStack'
 
 export const MARKET_MODIFIER_TYPE = 'market'
@@ -30,18 +29,17 @@ export function serviceAuraOf(def: BuildingDef | undefined): ServiceAuraComponen
  * per aura building whose radius covers this entity's tile. Empty when no aura reaches
  * it (production then runs on terrain + staffing alone). A building never buffs itself.
  *
- * Coverage is the spatial service's radius query — reused, not re-derived: an aura at
- * (mx,my) covers exactly the tiles `tilesInRadius(mx,my,radius)` returns, so we test
- * membership of the target's tile in that set. Same modifier value drives the
- * effective rate and the legibility breakdown ("+15% market").
+ * Coverage is an O(1) Chebyshev test — `max(|dx|,|dy|) ≤ radius` is exactly the square
+ * region `tilesInRadius(mx,my,radius)` enumerates, so this is the same coverage rule the
+ * spatial service uses, without allocating and scanning ~(2r+1)² tiles per (source,target)
+ * pair every tick (the M4 debt: `tilesInRadius(...).some(...)` was O(area) per pair). The
+ * same modifier value drives the effective rate and the legibility breakdown ("+15% market").
  */
 export function marketModifiers(
   entity: EntityState,
   city: CityState,
   registry: ContentRegistry,
-  spatial: SpatialService,
 ): Modifier[] {
-  const index = spatial.index(city.map, city.entities)
   const modifiers: Modifier[] = []
 
   for (const source of city.entities) {
@@ -49,9 +47,9 @@ export function marketModifiers(
     const aura = serviceAuraOf(registry.findBuilding(source.defId))
     if (!aura) continue
 
-    const covered = index.tilesInRadius(source.position.x, source.position.y, aura.radius)
-    const reaches = covered.some((t) => t.x === entity.position.x && t.y === entity.position.y)
-    if (!reaches) continue
+    const dx = Math.abs(source.position.x - entity.position.x)
+    const dy = Math.abs(source.position.y - entity.position.y)
+    if (Math.max(dx, dy) > aura.radius) continue
 
     modifiers.push({
       type: MARKET_MODIFIER_TYPE,

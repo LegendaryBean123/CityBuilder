@@ -174,7 +174,9 @@ export function removeBuilding(city: CityState, entityId: string): PlacementResu
     entities: returned.entities.filter((e) => e.id !== entityId),
     undo: pushUndo(returned.undo, { kind: 'remove', entity }),
   }
-  return { city: nextCity, ok: true }
+  // Return the removed entity so the caller can emit the freed-worker delta: removing a
+  // staffed building unassigns its workers, which must not be a silent unstaffing (M3).
+  return { city: nextCity, ok: true, entity }
 }
 
 /**

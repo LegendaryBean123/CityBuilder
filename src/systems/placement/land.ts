@@ -31,7 +31,7 @@ import type { CityState, MapState, RngState } from '../../types/state'
 import { toIndex } from '../../engine/spatial/grid'
 import { WOOD, STONE } from '../../content'
 import { canAfford, spend } from '../economy/economy'
-import { BOARD_WIDTH, terrainAt } from './mapGen'
+import { BOARD_WIDTH, BOARD_HEIGHT, terrainAt } from './mapGen'
 
 // [tuning] Each purchase adds this many tiles to *each* dimension (8×8 → 9×9 → …).
 // A step of 1 makes expansion a fine-grained brake: one ring of frontier at a time.
@@ -47,14 +47,25 @@ export const MAX_BOARD_SIZE = 16
 const BASE_WOOD_COST = 100
 const BASE_STONE_COST = 40
 
-/** How many expansions the current board reflects (derived from its size — no stored count). */
+/**
+ * How many expansions the current board reflects (derived from its size — no stored count).
+ * Growth adds EXPANSION_STEP to *both* dimensions per purchase, so either dimension's delta
+ * from its initial gives the count; we take the max so a non-square board (should the
+ * initial dims ever differ) still reports correctly rather than assuming width == height.
+ */
 export function expansionsPurchased(city: CityState): number {
-  return Math.max(0, Math.floor((city.map.width - BOARD_WIDTH) / EXPANSION_STEP))
+  const grownW = city.map.width - BOARD_WIDTH
+  const grownH = city.map.height - BOARD_HEIGHT
+  return Math.max(0, Math.floor(Math.max(grownW, grownH) / EXPANSION_STEP))
 }
 
-/** True once the board has reached the maximum size (no further expansion possible). */
+/**
+ * True once the board has reached the maximum size (no further expansion possible). The
+ * larger dimension hits the cap first (both grow together), so gate on it — not on width
+ * alone, which would let a non-square board grow one side past MAX_BOARD_SIZE.
+ */
 export function isBoardMaxed(city: CityState): boolean {
-  return city.map.width + EXPANSION_STEP > MAX_BOARD_SIZE
+  return Math.max(city.map.width, city.map.height) + EXPANSION_STEP > MAX_BOARD_SIZE
 }
 
 /**
