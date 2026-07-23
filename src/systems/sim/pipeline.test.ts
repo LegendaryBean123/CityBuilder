@@ -63,6 +63,39 @@ describe('headless simulation (given state + intents → next state)', () => {
   })
 })
 
+describe('worker events on removal (M3 silent-unstaffing fix; matters for M8 stats)', () => {
+  const placeStaffedCamp = (seed: number): { state: GameState; id: string; workers: number } => {
+    let s = createInitialState(registry, seed)
+    s = applyIntents(s, taps(25))
+    s = applyIntents(s, [buy])
+    s = applyIntents(s, [placeAtGrass(s)])
+    const id = s.world.city.entities[0].id
+    s = applyIntents(s, staffFully(id))
+    return { state: s, id, workers: s.world.city.entities[0].workers }
+  }
+
+  it('emits a workerAssignmentChanged (delta = −workers) when a staffed building is removed', () => {
+    const { state, id, workers } = placeStaffedCamp(5)
+    expect(workers).toBeGreaterThan(0)
+
+    const { events } = simulate(state, [{ type: 'removeBuilding', entityId: id }], 0, steps)
+    expect(events.filter((e) => e.type === 'workerAssignmentChanged')).toEqual([
+      { type: 'workerAssignmentChanged', entityId: id, delta: -workers },
+    ])
+    expect(events.some((e) => e.type === 'buildingRemoved')).toBe(true)
+  })
+
+  it('emits no worker event when removing an unstaffed building', () => {
+    let s = createInitialState(registry, 5)
+    s = applyIntents(s, taps(25))
+    s = applyIntents(s, [buy])
+    s = applyIntents(s, [placeAtGrass(s)])
+    const id = s.world.city.entities[0].id // never staffed → 0 workers
+    const { events } = simulate(s, [{ type: 'removeBuilding', entityId: id }], 0, steps)
+    expect(events.some((e) => e.type === 'workerAssignmentChanged')).toBe(false)
+  })
+})
+
 describe('structural sharing (D2)', () => {
   it('keeps unchanged branches identity-stable across a production tick', () => {
     let s = createInitialState(registry, 1)

@@ -8,7 +8,7 @@
 // Returns the next city plus the resource-produced events, so the caller (the
 // tick pipeline) can emit them for subscribers. Pure over CityState.
 
-import type { CityState, EntityState } from '../../types/state'
+import type { CityState, EntityState, MapState } from '../../types/state'
 import type { ContentRegistry } from '../../engine/registry/registry'
 import type { SpatialService } from '../../engine/spatial/spatialService'
 import type { ResourceProducedEvent } from '../../types/events'
@@ -46,13 +46,19 @@ export function entityProduction(
   const def = registry.findBuilding(entity.defId)
   if (!def) return []
 
+  // Non-producers (House, Market) never yield output — skip the modifier work entirely
+  // rather than compute adjacency/aura/staffing sources whose result is thrown away.
+  let hasProducer = false
+  for (const component of def.components) if (component.kind === 'producer') hasProducer = true
+  if (!hasProducer) return []
+
   // The live modifier sources, each a distinct `type` so the stack sums within a
   // type and multiplies across (D4): terrain adjacency (D11), the Market radius aura
   // (D14 — the second spatial rule), and staffing (P1). Where it sits, what covers
   // it, *and* how staffed it is all shape output — composed, never special-cased.
   const modifiers = [
     ...adjacencyModifiers(entity, city, registry, spatial),
-    ...marketModifiers(entity, city, registry, spatial),
+    ...marketModifiers(entity, city, registry),
     ...staffingModifiers(entity, registry),
   ]
   const out: OutputBreakdown[] = []
@@ -96,22 +102,43 @@ export function resolveProduction(
   return { city: next, events }
 }
 
+// Read-side memo for `productionRates` (the D10 identity-memo pattern, mirroring the
+// spatial index cache). Gross rates are a pure function of `(map, entities)` — production
+// reads terrain adjacency, aura coverage, and each entity's `workers`, but never
+// `resources` or `population` — so they change only on a placement/staffing/expansion op,
+// never on an ordinary production tick. Yet the HUD rate arrows, the advisor's food-net,
+// and the resource breakdown all read this on *every* store update (every tick); without
+// the memo each call re-ran `entityProduction` over every entity × every modifier source
+// (the M4 "per-tick full recompute" debt). Keyed on the entities array with a nested
+// map-identity check — a cache hit equals a recompute (no hidden state that can desync the
+// sim), and concurrent boards (offline replay, tests) stay isolated via the WeakMap.
+interface RatesCacheEntry {
+  readonly map: MapState
+  readonly rates: Readonly<Record<string, number>>
+}
+const ratesCache = new WeakMap<ReadonlyArray<EntityState>, RatesCacheEntry>()
+
 /**
- * Derived, not stored (§5.4): the current net production rate per second for each
+ * Derived, not stored (§5.4): the current gross production rate per second for each
  * resource, computed through the same modifier stack production uses (so the HUD's
- * rate arrows can never drift from what production applies). Recomputes adjacency
- * from live placement.
+ * rate arrows can never drift from what production applies). Memoised on `(map, entities)`
+ * identity, so on a normal tick (resources change, placement doesn't) it is O(1). The
+ * returned record is shared — callers must treat it as read-only (spread before mutating).
  */
 export function productionRates(
   city: CityState,
   registry: ContentRegistry,
   spatial: SpatialService,
 ): Readonly<Record<string, number>> {
+  const cached = ratesCache.get(city.entities)
+  if (cached && cached.map === city.map) return cached.rates
+
   const rates: Record<string, number> = {}
   for (const entity of city.entities) {
     for (const { resourceId, effective } of entityProduction(entity, city, registry, spatial)) {
       rates[resourceId] = (rates[resourceId] ?? 0) + effective
     }
   }
+  ratesCache.set(city.entities, { map: city.map, rates })
   return rates
 }

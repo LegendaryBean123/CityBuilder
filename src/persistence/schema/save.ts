@@ -215,7 +215,8 @@ export function hydrateState(
     tick: typeof raw.tick === 'number' ? raw.tick : 0,
     meta: { settings: {} },
     // Reconcile so a hydrated city never has more workers assigned than citizens
-    // (e.g. a save whose population field was tampered/lowered).
-    world: { city: reconcileWorkers(hydrated) },
+    // (e.g. a save whose population field was tampered/lowered). Load-time cleanup, not
+    // a tick — there is no bus here, so the reconciliation events are intentionally dropped.
+    world: { city: reconcileWorkers(hydrated).city },
   }
 }
