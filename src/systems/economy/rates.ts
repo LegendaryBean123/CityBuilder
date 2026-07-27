@@ -16,19 +16,24 @@ import type { CityState } from '../../types/state'
 import type { ContentRegistry } from '../../engine/registry/registry'
 import type { SpatialService } from '../../engine/spatial/spatialService'
 import { FOOD } from '../../content/resources'
-import { productionRates } from '../production/production'
+import { inputRates, productionRates } from '../production/production'
 import { foodConsumptionRate } from '../citizens/population'
 
 /**
- * Total per-second consumption for each resource, keyed by resource id. Today the only
- * sink is the citizen food drain (idle included); M7's input-consuming recipes sum their
- * draw in here too, so every net-rate reader picks them up automatically. A resource with
- * no consumption is simply absent from the record (read with `?? 0`).
+ * Total per-second consumption for each resource, keyed by resource id: the citizen food
+ * drain (idle included) *plus* every refined producer's recipe draw (M7 — a Sawmill draws
+ * Wood, a Workshop draws Planks + Stone). Summed here so every net-rate reader — HUD arrows,
+ * the resource breakdown, the advisor — reflects both sinks with zero further edits. A
+ * resource with no consumption is simply absent from the record (read with `?? 0`).
  */
-export function consumptionRates(city: CityState): Readonly<Record<string, number>> {
-  const rates: Record<string, number> = {}
+export function consumptionRates(
+  city: CityState,
+  registry: ContentRegistry,
+  spatial: SpatialService,
+): Readonly<Record<string, number>> {
+  const rates: Record<string, number> = { ...inputRates(city, registry, spatial) }
   const food = foodConsumptionRate(city)
-  if (food > 0) rates[FOOD] = food
+  if (food > 0) rates[FOOD] = (rates[FOOD] ?? 0) + food
   return rates
 }
 
@@ -43,7 +48,7 @@ export function netProductionRates(
   spatial: SpatialService,
 ): Readonly<Record<string, number>> {
   const net: Record<string, number> = { ...productionRates(city, registry, spatial) }
-  for (const [resourceId, amount] of Object.entries(consumptionRates(city))) {
+  for (const [resourceId, amount] of Object.entries(consumptionRates(city, registry, spatial))) {
     net[resourceId] = (net[resourceId] ?? 0) - amount
   }
   return net

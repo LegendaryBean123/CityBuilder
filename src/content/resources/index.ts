@@ -1,12 +1,17 @@
 // Resource definitions (data, no logic — D6). M1 shipped only Wood, the cold-start
-// currency; M3 adds Food (the citizen sink) and Stone (the Quarry's output).
-// Adding a resource is a data edit here, never an engine change.
+// currency; M3 adds Food (the citizen sink) and Stone (the Quarry's output); M7 adds
+// the first *refined* resources — Planks (milled from Wood) and Tools (a multi-input
+// good, forged from Planks + Stone). Adding a resource — raw or refined — is a data
+// edit here, never an engine change: nothing distinguishes a refined resource in code,
+// only its role in recipes (content/buildings) does.
 
 import type { ResourceDef } from '../../types/content'
 
 export const WOOD = 'wood'
 export const FOOD = 'food'
 export const STONE = 'stone'
+export const PLANKS = 'planks'
+export const TOOLS = 'tools'
 
 export const resources: ReadonlyArray<ResourceDef> = [
   {
@@ -28,5 +33,20 @@ export const resources: ReadonlyArray<ResourceDef> = [
     name: 'Stone',
     // [tuning] Stone is a construction input (Quarry output); same cap as Wood.
     baseCap: 1000,
+  },
+  {
+    id: PLANKS,
+    // [tuning] Refined tier-2 good: the Sawmill mills Wood into Planks. A smaller cap
+    // than Wood — Planks are meant to *flow* into buildings/Tools, not be hoarded.
+    name: 'Planks',
+    baseCap: 500,
+  },
+  {
+    id: TOOLS,
+    // [tuning] Refined tier-3 good: the Workshop forges Planks + Stone into Tools, the
+    // capstone the higher-tier building (Town Hall) is bought with. Smallest cap —
+    // Tools are precious, spent on big builds, not stockpiled endlessly.
+    name: 'Tools',
+    baseCap: 300,
   },
 ]

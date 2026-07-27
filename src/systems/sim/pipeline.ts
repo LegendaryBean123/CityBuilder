@@ -6,8 +6,10 @@
 // public surfaces; engine never imports back up.
 //
 // Structural sharing (D2) is preserved throughout: `withCity` returns the same
-// GameState when the city didn't change, and MetaState is never touched during a
-// normal tick, so its identity is stable across ticks.
+// GameState when the city didn't change. (M8: the read-only stats step now touches
+// MetaState.stats on any tick that records an event, so MetaState identity is no
+// longer stable across ticks — the lifetime aggregate advances with play. No selector
+// depends on that stability; the stats slices are write-only w.r.t. the sim.)
 
 import { simulate, type TickResult, type TickStep } from '../../engine/simulate'
 import { createRngState } from '../../engine/rng/rng'
@@ -25,6 +27,7 @@ import { resolveProduction } from '../production/production'
 import { generateMap, BOARD_WIDTH, BOARD_HEIGHT } from '../placement/mapGen'
 import { STARTING_POPULATION, assignWorker, unassignWorker } from '../citizens/citizens'
 import { resolvePopulation } from '../citizens/population'
+import { emptyStats, accrueStats } from '../stats'
 
 // [tuning] Manual tap yield (MVP: +1 Wood, no cooldown → ~25 taps to first build).
 export const GATHER_AMOUNT = 1
@@ -54,6 +57,8 @@ export function createInitialCity(registry: ContentRegistry, seed: number): City
     nextEntityId: 1,
     undo: [],
     rng,
+    // Per-run statistics start empty (M8); the stats tick step fills them as play proceeds.
+    stats: emptyStats(),
   }
 }
 
@@ -61,7 +66,8 @@ export function createInitialCity(registry: ContentRegistry, seed: number): City
 export function createInitialState(registry: ContentRegistry, seed: number): GameState {
   return {
     tick: 0,
-    meta: { settings: {} },
+    // Lifetime statistics also start empty on a clean install (M8).
+    meta: { settings: {}, stats: emptyStats() },
     world: { city: createInitialCity(registry, seed) },
   }
 }
@@ -105,9 +111,23 @@ export function createTickSteps(
     const { city, events } = resolvePopulation(ctx.state.world.city, ctx.dt, registry)
     for (const event of events) ctx.emit(event)
     ctx.state = withCity(ctx.state, city)
+    // Once-per-tick heartbeat (M8): emitted here, after population settles, so it carries the
+    // final tick number *and* population — a clock edge on the bus for the stats ring buffer
+    // and the aggregator's peak-population source. Only on a real (dt > 0) tick; intent-only
+    // dt = 0 dispatches don't advance the clock.
+    ctx.emit({ type: 'tick', tick: ctx.state.tick, population: city.population })
   }
 
-  return [applyIntents, production, population]
+  // Read-only measurement (M8, D7): runs *last* so it observes every event the earlier steps
+  // emitted this tick (via ctx.events), folding them into the per-run and lifetime aggregates.
+  // Writes only the stats slices — no other step reads them — so it can never influence the
+  // sim. In the pipeline (not a bus subscriber) so offline replay and the determinism test
+  // accrue stats identically to live play.
+  const stats: TickStep<GameState> = (ctx) => {
+    ctx.state = accrueStats(ctx.state, ctx.events, ctx.dt)
+  }
+
+  return [applyIntents, production, population, stats]
 }
 
 /** Apply a single intent to the city, emitting the corresponding event. */

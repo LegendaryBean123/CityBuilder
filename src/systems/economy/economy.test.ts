@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { emptyStats } from '../stats'
 import { addResource, canAfford, spend } from './economy'
 import type { CityState } from '../../types/state'
 
@@ -15,6 +16,7 @@ const city = (): CityState => ({
   nextEntityId: 1,
   undo: [],
   rng: { seed: 1, cursor: 0 },
+  stats: emptyStats(),
 })
 
 describe('economy', () => {

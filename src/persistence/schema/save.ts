@@ -19,6 +19,7 @@ import { generateMap } from '../../systems/placement'
 import { inBounds } from '../../engine/spatial/grid'
 import { createRngState } from '../../engine/rng/rng'
 import { reconcileWorkers, workforceCapacity } from '../../systems/citizens/citizens'
+import { hydrateStats } from '../../systems/stats'
 import { clamp } from '../../utils/math'
 
 /** Bump when the on-disk shape changes in a way tolerant loading can't absorb. */
@@ -209,11 +210,15 @@ export function hydrateState(
     // leave an entry dangling, and those come from pre-board saves that have none.)
     undo: Array.isArray(savedCity.undo) ? savedCity.undo : [],
     rng: { seed: savedSeed, cursor: savedCity.rng?.cursor ?? 0 },
+    // Per-run aggregates (M8): restored tolerantly; a pre-M8 save has none → zeroed. Purely
+    // additive, so no migration — this is the "default missing" branch made concrete.
+    stats: hydrateStats(savedCity.stats),
   }
 
   return {
     tick: typeof raw.tick === 'number' ? raw.tick : 0,
-    meta: { settings: {} },
+    // Lifetime aggregates (M8) live in meta and survive prestige; hydrated the same way.
+    meta: { settings: {}, stats: hydrateStats(raw.meta?.stats) },
     // Reconcile so a hydrated city never has more workers assigned than citizens
     // (e.g. a save whose population field was tampered/lowered). Load-time cleanup, not
     // a tick — there is no bus here, so the reconciliation events are intentionally dropped.

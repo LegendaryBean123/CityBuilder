@@ -4,6 +4,7 @@
 // stack, and (c) stacks additively within its own type — exactly like adjacency.
 
 import { describe, it, expect } from 'vitest'
+import { emptyStats } from '../stats'
 import { marketModifiers, MARKET_MODIFIER_TYPE } from './market'
 import { ADJACENCY_MODIFIER_TYPE } from './adjacency'
 import { STAFFING_MODIFIER_TYPE } from '../citizens/staffing'
@@ -26,6 +27,7 @@ function grassCity(entities: EntityState[], width = 6, height = 6): CityState {
     nextEntityId: entities.length + 1,
     undo: [],
     rng: { seed: 1, cursor: 0 },
+    stats: emptyStats(),
   }
 }
 

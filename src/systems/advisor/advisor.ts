@@ -123,7 +123,7 @@ export function nextHint(
 
   // Food trending down with a thin buffer → decline is coming. (No idle worker was
   // available above to just staff a farm, so the fix is more/again-staffed food.)
-  const consumption = consumptionRates(city)[FOOD] ?? 0
+  const consumption = consumptionRates(city, registry, spatial)[FOOD] ?? 0
   const foodNet = netProductionRates(city, registry, spatial)[FOOD] ?? 0
   const foodAmount = city.resources[FOOD]?.amount ?? 0
   if (foodNet < 0 && foodAmount < consumption * DECLINE_SECONDS) {

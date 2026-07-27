@@ -5,7 +5,15 @@
 
 import { canAfford } from '../systems/economy/economy'
 import { consumptionRates, netProductionRates } from '../systems/economy/rates'
-import { entityProduction, type OutputBreakdown } from '../systems/production/production'
+import {
+  entityProduction,
+  entityConsumption,
+  inputRates,
+  productionStatus,
+  type OutputBreakdown,
+  type InputBreakdown,
+  type ProductionStatus,
+} from '../systems/production/production'
 import { canPlace, canMove, type Placeability } from '../systems/placement'
 import {
   assignedCitizens,
@@ -164,6 +172,10 @@ export interface EntityInfo {
   readonly name: string
   readonly terrain: string | undefined
   readonly production: readonly OutputBreakdown[]
+  /** What this producer consumes (M7): a refined building's recipe inputs; empty for extractors. */
+  readonly consumption: readonly InputBreakdown[]
+  /** Why it is (not) running right now — producing / starved (which input) / unstaffed / inactive (M7). */
+  readonly status: ProductionStatus
   /** Staffing (M3): assigned workers and the def's capacity. capacity 0 → not staffable. */
   readonly workers: number
   readonly workerCapacity: number
@@ -180,54 +192,76 @@ export function entityInfo(city: CityState, entityId: string): EntityInfo | null
     name: def?.name ?? entity.defId,
     terrain: index.terrainAt(entity.position.x, entity.position.y),
     production: entityProduction(entity, city, registry, spatial),
+    consumption: entityConsumption(entity, city, registry, spatial),
+    status: productionStatus(entity, city, registry, spatial),
     workers: entity.workers,
     workerCapacity: workforceCapacity(def),
   }
 }
 
-/** One building's positive contribution to a resource's gross production rate. */
+/** One building's contribution to a resource's flow: positive = produces it, negative = consumes it (M7). */
 export interface ResourceContribution {
   readonly entityId: string
   readonly name: string
   readonly position: { readonly x: number; readonly y: number }
-  /** Effective per-second this building adds to the resource (post-modifier). */
+  /** Effective per-second this building adds (+) or draws (−) for the resource (post-modifier). */
   readonly amount: number
 }
 
 /**
- * Why a resource's net rate is what it is (§7.3 legibility): every producing
- * building's contribution, minus consumption (Food drain), netting to the figure
- * the HUD shows. Built entirely from `entityProduction` + `foodConsumptionRate` — the
- * *same* functions production and the HUD rate use — so the breakdown can never drift
- * from the applied rate. Pure; no new stored state.
+ * Why a resource's net rate is what it is (§7.3 legibility): every building that
+ * *produces* it (+) or *consumes* it as a recipe input (−, M7), plus the citizen food
+ * drain, netting to the figure the HUD shows. Built entirely from `entityProduction` +
+ * `entityConsumption` + `consumptionRates` — the *same* functions production and the HUD
+ * rate use — so the breakdown can never drift from the applied rate. Pure; no new stored state.
  */
 export interface ResourceBreakdownInfo {
   readonly resourceId: string
   readonly produced: number
+  /** Total consumption (recipe draws + food) — kept so `net = produced − consumed`. */
   readonly consumed: number
+  /** The citizen-food portion of consumption (0 for non-food) — the "Citizens eat" line. */
+  readonly foodConsumed: number
   readonly net: number
   readonly contributions: readonly ResourceContribution[]
 }
 
-/** The per-building + consumption breakdown behind a resource's net rate (tap-a-resource legibility). */
+/** The per-building producers + consumers + food breakdown behind a resource's net rate (tap-a-resource legibility). */
 export function resourceBreakdown(city: CityState, resourceId: string): ResourceBreakdownInfo {
   const contributions: ResourceContribution[] = []
   let produced = 0
   for (const entity of city.entities) {
+    const name = registry.findBuilding(entity.defId)?.name ?? entity.defId
     for (const output of entityProduction(entity, city, registry, spatial)) {
       if (output.resourceId !== resourceId || output.effective <= 0) continue
       produced += output.effective
       contributions.push({
         entityId: entity.id,
-        name: registry.findBuilding(entity.defId)?.name ?? entity.defId,
+        name,
         position: entity.position,
         amount: output.effective,
       })
     }
+    // Refined producers that draw this resource show as negative rows — "what is consuming it" (M7).
+    for (const input of entityConsumption(entity, city, registry, spatial)) {
+      if (input.resourceId !== resourceId || input.effective <= 0) continue
+      contributions.push({
+        entityId: entity.id,
+        name,
+        position: entity.position,
+        amount: -input.effective,
+      })
+    }
   }
+  // Producers first (desc), then consumers (most-negative last) — a clean produce→consume ledger.
   contributions.sort((a, b) => b.amount - a.amount)
-  const consumed = consumptionRates(city)[resourceId] ?? 0
-  return { resourceId, produced, consumed, net: produced - consumed, contributions }
+
+  // Total consumption (recipe + food) drives `net`; the recipe portion is already itemised as
+  // negative contribution rows, so `foodConsumed` is the remainder shown as the "Citizens eat" line.
+  const consumed = consumptionRates(city, registry, spatial)[resourceId] ?? 0
+  const recipeConsumed = inputRates(city, registry, spatial)[resourceId] ?? 0
+  const foodConsumed = consumed - recipeConsumed
+  return { resourceId, produced, consumed, foodConsumed, net: produced - consumed, contributions }
 }
 
 export interface PlacementPreview {

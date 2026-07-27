@@ -22,6 +22,14 @@ export interface TickContext<S> {
   state: S
   /** Record a domain event for post-tick delivery. */
   emit(event: SimEvent): void
+  /**
+   * The events emitted so far *this tick*, read-only — the dual of `emit`. A late step can
+   * observe what earlier steps produced without the events leaving the pure function (TDD
+   * §7.1 makes the final tick step an event observer — "emit events for the stats backbone").
+   * This is a live view of the same array `emit` appends to, so read it after the emitters
+   * have run. Read-only by contract: an observer step must not mutate it or the sim (D7).
+   */
+  readonly events: readonly SimEvent[]
 }
 
 export type TickStep<S> = (ctx: TickContext<S>) => void
@@ -43,6 +51,9 @@ export function simulate<S>(
     intents,
     state,
     emit: (event) => events.push(event),
+    // A live read-only view of `events`; an observer step (stats) reads the tick's emissions
+    // after the emitters have run. Same array, so no copy per tick.
+    events,
   }
   for (const step of steps) step(ctx)
   return { state: ctx.state, events }

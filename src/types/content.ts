@@ -38,16 +38,38 @@ export interface TerrainAdjacencyBonus {
   readonly percentPerTile: number
 }
 
+/** One side of a recipe: a resource id and its per-second rate at full effectiveness. */
+export interface ResourceFlow {
+  readonly resourceId: string
+  readonly ratePerSec: number
+}
+
 /**
  * Composition over inheritance (§1.3): a building is a bag of components, not a
  * subclass. M1 shipped Producer; M3 adds Workforce (staffable slots) and Housing
  * (population capacity). New behaviours arrive as new component types + systems,
  * never by editing an existing one.
+ *
+ * A Producer is a *recipe* (M7): it turns `inputs` into `outputs` each second at
+ * full effectiveness, before modifiers. The modifier stack scales the whole recipe
+ * as one throughput, so inputs and outputs stay in ratio (a +40%-adjacency Sawmill
+ * consumes +40% Wood and makes +40% Planks). `inputs` absent/empty → a *raw
+ * extractor* (Lumber Camp, Farm, Quarry) that conjures its output from the terrain;
+ * `inputs` present → a *refined* producer (Sawmill, Workshop) that starves when its
+ * inputs run dry. This is the whole of production chains — data on the def, not a
+ * new engine branch (D23): the production system reads `inputs`/`outputs` the same
+ * generic way for every producer, with no `if (id === 'sawmill')` anywhere.
  */
 export interface ProducerComponent {
   readonly kind: 'producer'
-  /** What this building emits each second at full effectiveness, before modifiers. */
-  readonly outputs: ReadonlyArray<{ readonly resourceId: string; readonly ratePerSec: number }>
+  /**
+   * Resources consumed each second at full effectiveness (the recipe's left side).
+   * Absent/empty → a raw extractor with no inputs. Multiple entries → a multi-input
+   * factory that needs *all* of them present to run (the Workshop's Planks + Stone).
+   */
+  readonly inputs?: ReadonlyArray<ResourceFlow>
+  /** What this building emits each second at full effectiveness, before modifiers (the recipe's right side). */
+  readonly outputs: ReadonlyArray<ResourceFlow>
 }
 
 /**

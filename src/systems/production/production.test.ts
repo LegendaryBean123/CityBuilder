@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { emptyStats } from '../stats'
 import { productionRates, resolveProduction } from './production'
 import { buildRegistry, LUMBER_CAMP, WOOD } from '../../content'
 import { createSpatialService } from '../../engine/spatial/spatialService'
@@ -25,6 +26,7 @@ const cityWithCamps = (n: number, woodCap = 1000): CityState => ({
   nextEntityId: n + 1,
   undo: [],
   rng: { seed: 1, cursor: 0 },
+  stats: emptyStats(),
 })
 
 describe('production', () => {

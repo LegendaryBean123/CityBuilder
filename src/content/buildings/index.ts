@@ -1,12 +1,16 @@
 // Building definitions (data, no logic — D6). M1 shipped the Lumber Camp; M3 adds
 // the Farm (Food), House (population capacity), and Quarry (Stone), and gives every
-// producer a Workforce component so output scales with staffing (P1). Behaviour is
-// entirely in data: the systems read what a def *says* (a producer's outputs, a
-// workforce's capacity, a housing's capacity, an adjacency rule) — never a hardcoded
-// id branch. Adding a building is a data edit here.
+// producer a Workforce component so output scales with staffing (P1). M7 adds the
+// first *production chains* — the Sawmill (Wood → Planks), the multi-input Workshop
+// (Planks + Stone → Tools), and the Town Hall (a capstone aura bought with Tools) —
+// entirely as data: a recipe is `inputs`/`outputs` on the Producer component, and
+// the Sawmill/Workshop want to sit in the timber/stone regions purely by reusing the
+// M2 terrain-adjacency seam (D11). Behaviour is entirely in data: the systems read
+// what a def *says* (a producer's recipe, a workforce's capacity, an adjacency rule)
+// — never a hardcoded id branch. Adding a building — raw or refined — is a data edit here.
 
 import type { BuildingDef } from '../../types/content'
-import { FOOD, STONE, WOOD } from '../resources'
+import { FOOD, STONE, WOOD, PLANKS, TOOLS } from '../resources'
 import { FOREST, ROCK } from '../terrain'
 
 export const LUMBER_CAMP = 'lumber_camp'
@@ -14,6 +18,9 @@ export const FARM = 'farm'
 export const HOUSE = 'house'
 export const QUARRY = 'quarry'
 export const MARKET = 'market'
+export const SAWMILL = 'sawmill'
+export const WORKSHOP = 'workshop'
+export const TOWN_HALL = 'town_hall'
 
 // [tuning] Unlock gates (M4, R5) — the milestone cadence, authored as data on the
 // defs below. Quarry appears once you've built a few things; the Market is the
@@ -22,9 +29,22 @@ export const MARKET = 'market'
 const QUARRY_UNLOCK_BUILDINGS = 3
 const MARKET_UNLOCK_POPULATION = 8
 
+// [tuning] M7 chain gates. The Sawmill opens once the settlement is going (it wants
+// the same forest the Lumber Camps do). The Workshop can't open until Planks actually
+// *exist* — a resourceAmount gate on the new refined good forces the chain to be built
+// in order (you must run the Sawmill before the factory). The Town Hall likewise waits
+// on Tools, proving the whole chain end-to-end. Reuses the D16 Requirement vocabulary
+// with no new evaluator code.
+const SAWMILL_UNLOCK_BUILDINGS = 4
+const WORKSHOP_UNLOCK_PLANKS = 10
+const TOWN_HALL_UNLOCK_TOOLS = 5
+
 // [tuning] Shared worker-slot count for the M3 producers. Two slots per building
 // makes partial staffing (50%) a visible, forgiving state (P1) without deep micro.
 const WORKER_SLOTS = 2
+// [tuning] The Workshop is a larger factory — three slots, so it's a bigger labour
+// commitment than a raw extractor and staffing it is a real decision.
+const FACTORY_SLOTS = 3
 
 export const buildings: ReadonlyArray<BuildingDef> = [
   {
@@ -109,5 +129,78 @@ export const buildings: ReadonlyArray<BuildingDef> = [
     // Unlocks at population 8 (R5) — the reward for the growth loop, and the reason
     // it needs Farms + Houses first.
     requires: [{ kind: 'population', min: MARKET_UNLOCK_POPULATION }],
+  },
+  {
+    id: SAWMILL,
+    name: 'Sawmill',
+    // [tuning] Costs Wood + a little Stone — a mid-game structure, priced above the raw
+    // extractors so building the refining tier is a deliberate step.
+    cost: { [WOOD]: 40, [STONE]: 10 },
+    components: [
+      {
+        kind: 'producer',
+        // The FIRST production chain (M7): mill Wood into Planks. [tuning] 2 Wood in →
+        // 1 Plank out per second at full staffing, so one fully-fed Sawmill needs two
+        // Lumber Camps' worth of Wood — a real ratio to lay out. Inputs and outputs
+        // scale together through the modifier stack (adjacency/market/staffing), so the
+        // recipe ratio always holds. Starves (produces less) when Wood runs dry.
+        inputs: [{ resourceId: WOOD, ratePerSec: 2 }],
+        outputs: [{ resourceId: PLANKS, ratePerSec: 1 }],
+      },
+      { kind: 'workforce', capacity: WORKER_SLOTS },
+    ],
+    // The Sawmill wants the SAME forest the Lumber Camps do (D11, reused verbatim): +10%
+    // throughput per adjacent forest tile. This is how "the Sawmill sits next to its
+    // extractor" *emerges* — both compete for the scarce forest tiles, so they cluster
+    // into the timber region and the player must decide which tile feeds which. No
+    // bespoke "near a lumber camp" rule: the pull is a data-only consequence of shared
+    // terrain appetite through the existing adjacency seam.
+    adjacencyBonuses: [{ terrain: FOREST, percentPerTile: 0.1 }],
+    // Opens once the settlement is established (R5) — same generic gate as the Quarry.
+    requires: [{ kind: 'buildingCount', min: SAWMILL_UNLOCK_BUILDINGS }],
+  },
+  {
+    id: WORKSHOP,
+    name: 'Workshop',
+    // [tuning] The multi-input factory costs the refined good it descends from (Planks)
+    // plus Stone — so you can't build it before the Sawmill chain runs.
+    cost: { [PLANKS]: 20, [STONE]: 20 },
+    components: [
+      {
+        kind: 'producer',
+        // The SECOND chain and the multi-input proof (M7): forge Planks + Stone into
+        // Tools. It needs BOTH inputs present to run — missing either halts it (the
+        // starvation test). [tuning] 1 Plank + 1 Stone → 1 Tool/s at full staffing.
+        inputs: [
+          { resourceId: PLANKS, ratePerSec: 1 },
+          { resourceId: STONE, ratePerSec: 1 },
+        ],
+        outputs: [{ resourceId: TOOLS, ratePerSec: 1 }],
+      },
+      { kind: 'workforce', capacity: FACTORY_SLOTS },
+    ],
+    // The Workshop consumes Stone, so it wants the rock region (D11 again): +10%/tile of
+    // adjacent rock. Now the map has TWO clustering pulls — timber (Lumber Camps +
+    // Sawmills) and stone (Quarries + Workshops) — and the factory that draws from both
+    // is torn between them, a genuinely new layout puzzle built from data alone.
+    adjacencyBonuses: [{ terrain: ROCK, percentPerTile: 0.1 }],
+    // Can't open until Planks physically exist (R5) — forces the chain order. A
+    // resourceAmount gate on a *refined* good, proving the D16 vocabulary generalises.
+    requires: [{ kind: 'resourceAmount', resourceId: PLANKS, min: WORKSHOP_UNLOCK_PLANKS }],
+  },
+  {
+    id: TOWN_HALL,
+    name: 'Town Hall',
+    // [tuning] The capstone, bought with Tools + Planks — the sink that gives the whole
+    // chain its purpose ("Wood → Planks → Tools → a building that reshapes the board").
+    cost: { [TOOLS]: 15, [PLANKS]: 30 },
+    // A higher-tier ServiceAura (D14, reused): a wider, stronger Market. Like the Market
+    // it employs no one and produces nothing — its value is the placement puzzle of
+    // centring a big +25% aura over your densest cluster. Two auras (Market + Town Hall)
+    // stack additively within the market modifier type and compose through the D4 stack.
+    // [tuning] radius 3 / +25% — clearly better than the Market, worth the Tools.
+    components: [{ kind: 'service_aura', radius: 3, percent: 0.25 }],
+    // Opens once Tools exist (R5) — the end of the chain unlocks the thing you built it for.
+    requires: [{ kind: 'resourceAmount', resourceId: TOOLS, min: TOWN_HALL_UNLOCK_TOOLS }],
   },
 ]
