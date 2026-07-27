@@ -108,7 +108,11 @@ describe('structural sharing (D2)', () => {
     const after = tick(before)
 
     expect(after).not.toBe(before)
-    expect(after.meta).toBe(before.meta) // meta untouched → same ref
+    // M8: the read-only stats step advances the lifetime aggregate every tick, so `meta`
+    // itself is no longer identity-stable — but its genuinely-untouched sub-branch (settings)
+    // still is, and no sim step reads the stats slice, so the sim result is unaffected.
+    expect(after.meta).not.toBe(before.meta)
+    expect(after.meta.settings).toBe(before.meta.settings)
     expect(after.world.city.entities).toBe(before.world.city.entities) // no placement → same array ref
     expect(after.world.city.resources).not.toBe(before.world.city.resources) // wood changed → new ref
   })

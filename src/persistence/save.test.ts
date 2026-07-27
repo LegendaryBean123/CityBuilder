@@ -5,7 +5,7 @@ import { createMemoryAdapter } from './storage/memoryAdapter'
 import { createInitialState, createTickSteps } from '../systems/sim/pipeline'
 import { simulate } from '../engine/simulate'
 import { createSpatialService } from '../engine/spatial/spatialService'
-import { buildRegistry, LUMBER_CAMP, WOOD } from '../content'
+import { buildRegistry, LUMBER_CAMP, SAWMILL, WOOD, PLANKS, TOOLS } from '../content'
 import { plainGrassTile, staffFully } from '../test/board'
 import { hashValue } from '../utils/hash'
 import type { GameState } from '../types/state'
@@ -163,5 +163,62 @@ describe('tolerant loading (§8.3)', () => {
     const hydrated = hydrateState(partial, registry, 0)
     expect(hydrated.tick).toBe(0)
     expect(hydrated.world.city.resources[WOOD]).toEqual({ amount: 0, cap: 1000 }) // defaulted from catalog
+  })
+})
+
+describe('production-chain save compatibility (M7)', () => {
+  /** A played state carrying a placed Sawmill and refined-resource stockpiles. */
+  function chainState(): GameState {
+    const s = playedState()
+    const c = s.world.city
+    return {
+      ...s,
+      world: {
+        ...s.world,
+        city: {
+          ...c,
+          // Enough citizens to keep every worker valid (Σworkers ≤ population), so hydrate's
+          // reconcileWorkers is a no-op and the round-trip is genuinely lossless.
+          population: 10,
+          // A refined producer on the board, plus refined-good balances.
+          entities: [
+            ...c.entities,
+            { id: 'saw1', defId: SAWMILL, position: { x: 5, y: 5 }, workers: 2 },
+          ],
+          resources: {
+            ...c.resources,
+            [PLANKS]: { amount: 42, cap: 500 },
+            [TOOLS]: { amount: 7, cap: 300 },
+          },
+        },
+      },
+    }
+  }
+
+  it('round-trips a chain city (Sawmill + Planks + Tools) losslessly, no migration', () => {
+    const state = chainState()
+    const restored = deserialize(serialize(state, 1000), registry, 0).state
+    expect(hashValue(restored)).toBe(hashValue(state))
+    expect(restored.world.city.resources[PLANKS].amount).toBe(42)
+    expect(restored.world.city.resources[TOOLS].amount).toBe(7)
+    expect(restored.world.city.entities.some((e) => e.defId === SAWMILL)).toBe(true)
+  })
+
+  it('hydrates a pre-M7 save (no Planks/Tools rows) with the new resources defaulted to 0', () => {
+    // An older city that only knew Wood — the M7 resources are added as fresh ledger rows.
+    const preM7 = {
+      world: {
+        city: {
+          entities: [],
+          nextEntityId: 1,
+          rng: { seed: 5, cursor: 0 },
+          resources: { [WOOD]: { amount: 100, cap: 1000 } },
+        },
+      },
+    }
+    const hydrated = hydrateState(preM7, registry, 0)
+    expect(hydrated.world.city.resources[WOOD].amount).toBe(100) // existing kept
+    expect(hydrated.world.city.resources[PLANKS]).toEqual({ amount: 0, cap: 500 }) // new, defaulted
+    expect(hydrated.world.city.resources[TOOLS]).toEqual({ amount: 0, cap: 300 })
   })
 })

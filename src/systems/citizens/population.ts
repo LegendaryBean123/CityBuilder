@@ -11,7 +11,7 @@
 // possible, so there is no unrecoverable death spiral.
 
 import type { CityState } from '../../types/state'
-import type { PopulationChangedEvent, SimEvent } from '../../types/events'
+import type { PopulationChangedEvent, ResourceConsumedEvent, SimEvent } from '../../types/events'
 import type { ContentRegistry } from '../../engine/registry/registry'
 import { FOOD } from '../../content/resources'
 import { addResource } from '../economy/economy'
@@ -60,6 +60,10 @@ export function resolvePopulation(
   const consumed = Math.min(demand, available)
   let next = consumed > 0 ? addResource(city, FOOD, -consumed) : city
   const fed = demand <= available + 1e-9
+  // The food sink is a resource draw like any recipe input — evented so the stats backbone
+  // (M8) counts citizen consumption beside producer consumption without polling the ledger.
+  const foodConsumed: ResourceConsumedEvent[] =
+    consumed > 0 ? [{ type: 'resourceConsumed', resourceId: FOOD, amount: consumed }] : []
 
   // 2. Integrate pressure into the growth accumulator.
   const cap = housingCapacity(next, registry)
@@ -97,5 +101,5 @@ export function resolvePopulation(
   // A decline can leave more workers assigned than citizens remain — free the excess,
   // emitting a workerAssignmentChanged per building that shed workers (no longer silent).
   const reconciled = reconcileWorkers(next)
-  return { city: reconciled.city, events: [...events, ...reconciled.events] }
+  return { city: reconciled.city, events: [...foodConsumed, ...events, ...reconciled.events] }
 }

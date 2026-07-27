@@ -5,6 +5,8 @@
 // Layering by lifetime is what makes future features cheap: prestige = clear
 // CityState, keep MetaState; multiple cities = WorldState holds an array.
 
+import type { StatAggregates } from './stats'
+
 /** Seeded RNG cursor (D2). Lives in state so the sim is deterministic *and* saved. */
 export interface RngState {
   readonly seed: number
@@ -105,6 +107,12 @@ export interface CityState {
   /** Bounded stack of reversible spatial ops, newest last (D5). */
   readonly undo: ReadonlyArray<SpatialUndoEntry>
   readonly rng: RngState
+  /**
+   * Per-run statistics aggregate (M8, D3) — production totals, peaks, timing for *this* run.
+   * Written only by the read-only stats tick step, never read by any other system, so it can
+   * never influence the sim; reset with the rest of CityState on prestige. Saved.
+   */
+  readonly stats: StatAggregates
 }
 
 /** Container for one-or-many cities (an array later; a single city for now). */
@@ -116,6 +124,12 @@ export interface WorldState {
 export interface MetaState {
   /** Reserved for player settings; empty in M1. */
   readonly settings: Readonly<Record<string, never>>
+  /**
+   * Lifetime statistics aggregate (M8, D3) — the same shape as the per-run copy but never
+   * reset, so it accumulates across prestige runs. The home of "lifetime wood produced",
+   * peak-ever population, etc.; the read-only stats tick step is its only writer. Saved.
+   */
+  readonly stats: StatAggregates
 }
 
 /** The whole authoritative game state — the thing that gets saved. */

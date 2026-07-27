@@ -3,6 +3,7 @@
 // Pure sim, tested hard (R4).
 
 import { describe, it, expect } from 'vitest'
+import { emptyStats } from '../stats'
 import { resolvePopulation, foodConsumptionRate } from './population'
 import { populationFloor, housingCapacity, assignedCitizens, FOOD_PER_CITIZEN } from './citizens'
 import { buildRegistry, FARM, HOUSE, LUMBER_CAMP, FOOD } from '../../content'
@@ -33,6 +34,7 @@ function makeCity({ population, food = 0, entities = [], growth = 0 }: CityOpts)
     nextEntityId: entities.length + 1,
     undo: [],
     rng: { seed: 1, cursor: 0 },
+    stats: emptyStats(),
   }
 }
 

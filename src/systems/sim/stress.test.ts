@@ -12,6 +12,7 @@
 // the game can reach — so if the tick is cheap here it is cheap everywhere.
 
 import { describe, it, expect } from 'vitest'
+import { emptyStats } from '../stats'
 import { productionRates, entityProduction, resolveProduction } from '../production/production'
 import { netProductionRates } from '../economy/rates'
 import { marketModifiers } from '../placement/market'
@@ -61,6 +62,7 @@ function maxedCity(): CityState {
     nextEntityId: id,
     undo: [],
     rng: { seed: 1, cursor: 0 },
+    stats: emptyStats(),
   }
 }
 

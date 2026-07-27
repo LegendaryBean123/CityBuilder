@@ -8,6 +8,7 @@ const baseProps = {
   name: 'Lumber Camp',
   position: { x: 1, y: 1 },
   terrain: 'grass',
+  consumption: [],
   production: [
     {
       resource: 'Wood',
@@ -16,6 +17,7 @@ const baseProps = {
       bonuses: [{ label: 'forest', percent: 0.4 }],
     },
   ],
+  status: null,
   staffing: null,
   moving: false,
   onMove: () => {},
@@ -30,6 +32,22 @@ describe('<SelectionPanel>', () => {
     expect(screen.getByText(/tile 1,1/i)).toBeInTheDocument()
     expect(screen.getByText('1.4/s')).toBeInTheDocument()
     expect(screen.getByText(/\+40% forest/i)).toBeInTheDocument()
+  })
+
+  it('shows a refined building’s recipe inputs and a starved status (M7)', () => {
+    render(
+      <SelectionPanel
+        {...baseProps}
+        name="Sawmill"
+        consumption={[{ resource: 'Wood', effective: 2 }]}
+        production={[{ resource: 'Planks', base: 1, effective: 1, bonuses: [] }]}
+        status={{ label: 'Starved — needs Wood', tone: 'starved' }}
+      />,
+    )
+    expect(screen.getByText('Consumes')).toBeInTheDocument()
+    expect(screen.getByText(/−2\/s/)).toBeInTheDocument()
+    expect(screen.getByText('Produces')).toBeInTheDocument()
+    expect(screen.getByText(/Starved — needs Wood/)).toBeInTheDocument()
   })
 
   it('fires move / remove / close callbacks', async () => {

@@ -1,7 +1,8 @@
 // Dumb resource-breakdown popover (§7.3 legibility): explains *why* a resource's
-// net rate is what it is — each producing building's contribution, minus consumption
-// — netting to the HUD figure. Props in, no store access, no game logic; every number
-// is computed by the root from the same modifier stack production uses.
+// net rate is what it is — each building that produces it (+) or consumes it as a
+// recipe input (−, M7), plus the citizen food drain — netting to the HUD figure.
+// Props in, no store access, no game logic; every number is computed by the root from
+// the same modifier stack production uses.
 
 import { formatNumber } from '../../utils/format'
 
@@ -9,13 +10,15 @@ export interface ResourceContributionView {
   readonly entityId: string
   readonly name: string
   readonly position: { readonly x: number; readonly y: number }
+  /** Positive = this building produces the resource; negative = it consumes it (M7). */
   readonly amount: number
 }
 
 export interface ResourceBreakdownProps {
   readonly name: string
   readonly produced: number
-  readonly consumed: number
+  /** The citizen-food portion of consumption (0 for non-food) — the "Citizens eat" line. */
+  readonly foodConsumed: number
   readonly net: number
   readonly contributions: ReadonlyArray<ResourceContributionView>
   /** Focus the building behind a contribution row (select it on the board). */
@@ -29,12 +32,13 @@ const rate = (n: number): string =>
 export function ResourceBreakdown({
   name,
   produced,
-  consumed,
+  foodConsumed,
   net,
   contributions,
   onPick,
   onClose,
 }: ResourceBreakdownProps) {
+  const hasSummary = foodConsumed > 0
   return (
     <div
       className="rounded-xl bg-slate-800 p-4 ring-1 ring-white/10"
@@ -57,7 +61,7 @@ export function ResourceBreakdown({
 
       <div className="mt-3 space-y-1 text-sm">
         {contributions.length === 0 ? (
-          <div className="text-slate-400">No building produces {name} yet.</div>
+          <div className="text-slate-400">No building produces or uses {name} yet.</div>
         ) : (
           contributions.map((c) => (
             <button
@@ -72,13 +76,17 @@ export function ResourceBreakdown({
                   ({c.position.x},{c.position.y})
                 </span>
               </span>
-              <span className="tabular-nums font-medium text-emerald-400">{rate(c.amount)}</span>
+              <span
+                className={`tabular-nums font-medium ${c.amount < 0 ? 'text-red-400' : 'text-emerald-400'}`}
+              >
+                {rate(c.amount)}
+              </span>
             </button>
           ))
         )}
       </div>
 
-      {consumed > 0 && (
+      {hasSummary && (
         <>
           <div className="mt-2 flex items-center justify-between border-t border-white/5 px-2 pt-2 text-sm">
             <span className="text-slate-400">Produced</span>
@@ -86,7 +94,7 @@ export function ResourceBreakdown({
           </div>
           <div className="flex items-center justify-between px-2 text-sm">
             <span className="text-slate-400">Citizens eat</span>
-            <span className="tabular-nums font-medium text-red-400">{rate(-consumed)}</span>
+            <span className="tabular-nums font-medium text-red-400">{rate(-foodConsumed)}</span>
           </div>
         </>
       )}

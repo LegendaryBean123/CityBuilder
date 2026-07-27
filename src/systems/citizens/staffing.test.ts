@@ -2,6 +2,7 @@
 // production scaling (P1) through the modifier stack. Pure sim, tested hard (R4).
 
 import { describe, it, expect } from 'vitest'
+import { emptyStats } from '../stats'
 import { assignWorker, unassignWorker, assignedCitizens, idleCitizens } from './citizens'
 import { staffingModifiers, STAFFING_MODIFIER_TYPE } from './staffing'
 import { entityProduction, resolveProduction } from '../production/production'
@@ -22,6 +23,7 @@ const cityWith = (workers: number, population = 5): CityState => {
     inventory: {},
     population,
     growth: 0,
+    stats: emptyStats(),
     nextEntityId: 2,
     undo: [],
     rng: { seed: 1, cursor: 0 },
@@ -110,6 +112,7 @@ describe('staffing composes with adjacency across modifier types (D4)', () => {
       nextEntityId: 2,
       undo: [],
       rng: { seed: 1, cursor: 0 },
+      stats: emptyStats(),
     }
     const [wood] = entityProduction(camp, city, registry, spatial)
     expect(wood.effective).toBeCloseTo(1 * 1.1 * 0.5, 10) // 0.55

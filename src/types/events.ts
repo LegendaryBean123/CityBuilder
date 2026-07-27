@@ -12,6 +12,19 @@ export interface ResourceProducedEvent {
   readonly amount: number
 }
 
+/**
+ * A resource was drawn down by the sim this tick — a recipe input consumed by a
+ * producer (M7 chains) or food eaten by the population (M3). The symmetric partner of
+ * `resourceProduced`: together they let the stats backbone (M8) track produced vs
+ * consumed per resource without polling the ledger. `amount` is the positive quantity
+ * removed (never the signed ledger delta).
+ */
+export interface ResourceConsumedEvent {
+  readonly type: 'resourceConsumed'
+  readonly resourceId: string
+  readonly amount: number
+}
+
 /** Player gathered by hand. */
 export interface ResourceGatheredEvent {
   readonly type: 'resourceGathered'
@@ -73,8 +86,24 @@ export interface LandExpandedEvent {
   readonly height: number
 }
 
+/**
+ * A production tick completed (dt > 0), stamped with the new sim `tick` and the settled
+ * `population`. A once-per-tick heartbeat on the bus (M8): the stats ring buffer samples on
+ * it and the aggregator tracks peak/graphed population from it — an event, not a poll of live
+ * state, so peak population is correct even for a city that never births/dies. Intent-only
+ * dt = 0 dispatches do not advance the clock, so they emit no tick. The `population` snapshot
+ * is read-only data an observer consumes; it is never a back-channel into the sim.
+ */
+export interface TickEvent {
+  readonly type: 'tick'
+  readonly tick: number
+  /** Population at the end of this tick — the peak-population source and the graph's y-value. */
+  readonly population: number
+}
+
 export type SimEvent =
   | ResourceProducedEvent
+  | ResourceConsumedEvent
   | ResourceGatheredEvent
   | BuildingBoughtEvent
   | BuildingPlacedEvent
@@ -83,3 +112,4 @@ export type SimEvent =
   | WorkerAssignmentChangedEvent
   | PopulationChangedEvent
   | LandExpandedEvent
+  | TickEvent

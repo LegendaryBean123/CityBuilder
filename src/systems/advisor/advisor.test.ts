@@ -13,6 +13,7 @@ import {
   FARM,
   HOUSE,
   QUARRY,
+  SAWMILL,
   WOOD,
   FOOD,
   STONE,
@@ -119,18 +120,20 @@ describe('advisor — the next-action bottleneck hint (M4)', () => {
     expect(kindOf(city)).toBe('buy-unlocked')
   })
 
-  it('board full with every type already owned → expand the land', () => {
-    // A 2×2 board fully occupied by one of each low-tier building (pop < 8 keeps the
-    // Market locked, so nothing is "fresh" to buy).
-    const tiles = [GRASS, GRASS, GRASS, GRASS]
+  it('board full with every unlocked type already owned → expand the land', () => {
+    // A full 5×1 board holding one of each *currently-unlockable* building. Pop < 8
+    // keeps the Market locked, and with zero Planks/Tools the M7 Workshop and Town Hall
+    // stay locked too — so nothing is "fresh" to buy and the only move is to expand.
+    const tiles = [GRASS, GRASS, GRASS, GRASS, GRASS]
     const city = withResources(
       makeCity({
-        map: { width: 2, height: 2, tiles },
+        map: { width: 5, height: 1, tiles },
         entities: [
           entity('l', LUMBER_CAMP, 0, 0),
           entity('f', FARM, 1, 0),
-          entity('h', HOUSE, 0, 1),
-          entity('q', QUARRY, 1, 1), // 4 buildings → Quarry unlocked & placed
+          entity('h', HOUSE, 2, 0),
+          entity('q', QUARRY, 3, 0), // ≥3 buildings → Quarry unlocked & placed
+          entity('s', SAWMILL, 4, 0), // ≥4 buildings → Sawmill (M7) unlocked & placed
         ],
         inventory: {},
         population: 0,

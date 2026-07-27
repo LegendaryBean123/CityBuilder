@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { emptyStats } from '../stats'
 import { buyBuilding } from './construction'
 import { buildRegistry, LUMBER_CAMP, WOOD } from '../../content'
 import type { CityState } from '../../types/state'
@@ -16,6 +17,7 @@ const city = (wood: number): CityState => ({
   nextEntityId: 1,
   undo: [],
   rng: { seed: 1, cursor: 0 },
+  stats: emptyStats(),
 })
 
 describe('construction (buy → inventory, purchase ≠ placement)', () => {

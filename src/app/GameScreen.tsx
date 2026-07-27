@@ -9,7 +9,7 @@
 // reverses the last spatial op (D5).
 
 import { useEffect, useMemo, useState } from 'react'
-import { FOOD, STONE, WOOD } from '../content'
+import { FOOD, PLANKS, STONE, TOOLS, WOOD } from '../content'
 import { dispatchIntent } from '../state/dispatch'
 import { initGame, resetGame, stopGame } from '../state/init'
 import { registry } from '../state/runtime'
@@ -53,7 +53,12 @@ import { ResourceBreakdown } from '../ui/components/ResourceBreakdown'
 import { SessionMetrics } from '../ui/components/SessionMetrics'
 import { useSessionMetrics } from '../state/sessionMetrics'
 import { ResourceReadout } from '../ui/components/ResourceReadout'
-import { SelectionPanel, type ProductionLineView } from '../ui/components/SelectionPanel'
+import {
+  SelectionPanel,
+  type ProductionLineView,
+  type ConsumptionLineView,
+  type StatusView,
+} from '../ui/components/SelectionPanel'
 import type { CityState } from '../types/state'
 import type { BuildingDef } from '../types/content'
 import { formatNumber } from '../utils/format'
@@ -79,8 +84,9 @@ const formatCost = (cost: Readonly<Record<string, number>>): string =>
     .map(([id, amount]) => `${amount} ${resourceName(id)}`)
     .join(', ')
 
-// The three headline resources shown in the HUD (M3).
-const HUD_RESOURCES = [WOOD, FOOD, STONE] as const
+// The headline resources shown in the HUD: the M3 raws plus the M7 refined goods
+// (Planks, Tools), so a player watches a whole chain fill at a glance.
+const HUD_RESOURCES = [WOOD, FOOD, STONE, PLANKS, TOOLS] as const
 
 // Playtest instrumentation is opt-in via `?playtest` so the default MVP stays clean
 // (Checkpoint A: observe behaviour on a shared build without cluttering everyone's UI).
@@ -248,8 +254,20 @@ export function GameScreen() {
   // re-render. Resource *amounts* drift between those events, which is fine: forecasts
   // assume availability (like the full-staffing preview), and rates don't depend on amounts.
   const boardCity = useMemo<CityState>(() => {
-    const { resources, growth, nextEntityId, undo, rng } = useGameStore.getState().game.world.city
-    return { map, entities, inventory, population, resources, growth, nextEntityId, undo, rng }
+    const { resources, growth, nextEntityId, undo, rng, stats } =
+      useGameStore.getState().game.world.city
+    return {
+      map,
+      entities,
+      inventory,
+      population,
+      resources,
+      growth,
+      nextEntityId,
+      undo,
+      rng,
+      stats,
+    }
   }, [map, entities, inventory, population])
 
   // Resource breakdown for the tapped HUD tile (M6 legibility): per-building
@@ -364,6 +382,27 @@ export function GameScreen() {
         })),
     })) ?? []
 
+  // Recipe inputs (M7): what a refined building draws each second (empty for extractors).
+  const consumptionLines: ConsumptionLineView[] =
+    selectedInfo?.consumption.map((i) => ({
+      resource: resourceName(i.resourceId),
+      effective: i.effective,
+    })) ?? []
+
+  // "Why is it (not) running" chip (M7) — the single most useful legibility cue for a
+  // chain: producing / starved (which input is missing) / idle (no worker). Derived from
+  // the same recipe + ledger the sim uses, so it never lies about what's happening.
+  const statusView: StatusView | null = ((): StatusView | null => {
+    const status = selectedInfo?.status
+    if (!status || status.state === 'inactive') return null
+    if (status.state === 'starved') {
+      const missing = status.limitingResourceId ? resourceName(status.limitingResourceId) : 'inputs'
+      return { label: `Starved — needs ${missing}`, tone: 'starved' }
+    }
+    if (status.state === 'unstaffed') return { label: 'Idle — assign a worker', tone: 'unstaffed' }
+    return { label: 'Producing', tone: 'producing' }
+  })()
+
   return (
     <main className="mx-auto flex min-h-screen max-w-xl flex-col gap-5 px-4 py-8">
       {/* Fixed to the viewport's top-right so the restart control is always in reach,
@@ -446,7 +485,7 @@ export function GameScreen() {
         <ResourceBreakdown
           name={resourceName(resourceInfo.resourceId)}
           produced={resourceInfo.produced}
-          consumed={resourceInfo.consumed}
+          foodConsumed={resourceInfo.foodConsumed}
           net={resourceInfo.net}
           contributions={resourceInfo.contributions}
           onPick={(entityId) => selectEntity(entityId)}
@@ -507,7 +546,9 @@ export function GameScreen() {
           name={selectedInfo.name}
           position={selectedInfo.entity.position}
           terrain={selectedInfo.terrain}
+          consumption={consumptionLines}
           production={productionLines}
+          status={statusView}
           staffing={
             selectedInfo.workerCapacity > 0
               ? {

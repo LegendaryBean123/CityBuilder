@@ -1,5 +1,20 @@
 import { describe, it, expect } from 'vitest'
-import { buildRegistry, LUMBER_CAMP, FARM, HOUSE, QUARRY, MARKET, WOOD, FOOD, STONE } from './index'
+import {
+  buildRegistry,
+  LUMBER_CAMP,
+  FARM,
+  HOUSE,
+  QUARRY,
+  MARKET,
+  SAWMILL,
+  WORKSHOP,
+  TOWN_HALL,
+  WOOD,
+  FOOD,
+  STONE,
+  PLANKS,
+  TOOLS,
+} from './index'
 import { createRegistry } from '../engine/registry/registry'
 
 // Content validation (R4): every string-ID reference in shipped data must
@@ -47,6 +62,68 @@ describe('shipped content', () => {
     expect(reg.getBuilding(LUMBER_CAMP).requires).toBeUndefined()
   })
 
+  it('defines the M7 production chains (Planks + Tools; Sawmill, Workshop, Town Hall) as data', () => {
+    const reg = buildRegistry()
+    // Refined resources exist as ordinary data — nothing marks them "refined" in code.
+    expect(reg.getResource(PLANKS).name).toBe('Planks')
+    expect(reg.getResource(TOOLS).name).toBe('Tools')
+
+    // Chain 1: the Sawmill is a single-input recipe — consumes Wood, produces Planks.
+    const sawmill = reg.getBuilding(SAWMILL)
+    const sawRecipe = sawmill.components.find((c) => c.kind === 'producer')
+    expect(sawRecipe?.kind === 'producer' && sawRecipe.inputs?.[0].resourceId).toBe(WOOD)
+    expect(sawRecipe?.kind === 'producer' && sawRecipe.outputs[0].resourceId).toBe(PLANKS)
+    // It wants the timber region via the *reused* terrain-adjacency seam (D11), not bespoke code.
+    expect(sawmill.adjacencyBonuses?.some((b) => b.terrain === 'forest')).toBe(true)
+
+    // Chain 2: the Workshop is a MULTI-input factory — Planks + Stone → Tools.
+    const workshop = reg.getBuilding(WORKSHOP)
+    const wsRecipe = workshop.components.find((c) => c.kind === 'producer')
+    const inputIds =
+      wsRecipe?.kind === 'producer' ? (wsRecipe.inputs ?? []).map((i) => i.resourceId) : []
+    expect(inputIds).toContain(PLANKS)
+    expect(inputIds).toContain(STONE)
+    expect(wsRecipe?.kind === 'producer' && wsRecipe.outputs[0].resourceId).toBe(TOOLS)
+
+    // The chain gates itself, in order, via the D16 Requirement vocabulary (no new evaluator):
+    // Sawmill on a building count, Workshop on Planks existing, Town Hall on Tools existing.
+    expect(reg.getBuilding(SAWMILL).requires).toEqual([{ kind: 'buildingCount', min: 4 }])
+    expect(reg.getBuilding(WORKSHOP).requires).toEqual([
+      { kind: 'resourceAmount', resourceId: PLANKS, min: 10 },
+    ])
+    expect(reg.getBuilding(TOWN_HALL).requires).toEqual([
+      { kind: 'resourceAmount', resourceId: TOOLS, min: 5 },
+    ])
+    // The Town Hall is a higher-tier building bought with the refined good it descends from.
+    expect(reg.getBuilding(TOWN_HALL).cost[TOOLS]).toBeGreaterThan(0)
+  })
+
+  it('rejects a recipe input that references an unknown resource (§12.7)', () => {
+    expect(() =>
+      createRegistry({
+        resources: [
+          { id: WOOD, name: 'Wood', baseCap: 100 },
+          { id: PLANKS, name: 'Planks', baseCap: 100 },
+        ],
+        terrain: [],
+        buildings: [
+          {
+            id: 'bad_recipe',
+            name: 'Bad',
+            cost: { [WOOD]: 1 },
+            components: [
+              {
+                kind: 'producer',
+                inputs: [{ resourceId: 'nope', ratePerSec: 1 }],
+                outputs: [{ resourceId: PLANKS, ratePerSec: 1 }],
+              },
+            ],
+          },
+        ],
+      }),
+    ).toThrow()
+  })
+
   it('rejects an invalid service_aura (radius/percent) at load — content validation (§12.7)', () => {
     expect(() =>
       createRegistry({
@@ -90,6 +167,9 @@ describe('shipped content', () => {
       }
       for (const component of building.components) {
         if (component.kind !== 'producer') continue
+        for (const input of component.inputs ?? []) {
+          expect(reg.findResource(input.resourceId), `input ${input.resourceId}`).toBeDefined()
+        }
         for (const output of component.outputs) {
           expect(reg.findResource(output.resourceId), `output ${output.resourceId}`).toBeDefined()
         }

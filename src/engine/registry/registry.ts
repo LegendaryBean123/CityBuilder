@@ -65,6 +65,19 @@ export function createRegistry(catalog: ContentCatalog): ContentRegistry {
     }
     for (const component of building.components) {
       if (component.kind === 'producer') {
+        // Every recipe reference (M7) must resolve — inputs *and* outputs. This is the
+        // same generic "all string-ID references resolve" guard the registry already
+        // runs for outputs, costs, adjacency terrain, and requirement resources; recipe
+        // inputs are simply another reference kind it must cover. Not a chain-specific
+        // rule (no `if (id === 'sawmill')`) — completing the reference check so a typo'd
+        // input id fails loudly at load (§12.7) instead of silently starving forever.
+        for (const input of component.inputs ?? []) {
+          if (!resources.has(input.resourceId)) {
+            throw new ContentValidationError(
+              `Building "${building.id}" consumes unknown resource "${input.resourceId}"`,
+            )
+          }
+        }
         for (const output of component.outputs) {
           if (!resources.has(output.resourceId)) {
             throw new ContentValidationError(
