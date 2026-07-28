@@ -20,10 +20,14 @@ export interface UiStoreState {
   readonly selectedResourceId: string | null
   /** Whether the player dismissed the first-run coach-marks this session (ephemeral). */
   readonly onboardingDismissed: boolean
+  /** Whether the research tree panel is open (M9). Ephemeral view state — never saved. */
+  readonly techPanelOpen: boolean
   readonly mode: BoardMode
   showWelcomeBack: (summary: OfflineSummary) => void
   dismissWelcomeBack: () => void
   dismissOnboarding: () => void
+  /** Open/close the research tree panel (M9). */
+  toggleTechPanel: () => void
   selectEntity: (entityId: string | null) => void
   /** Open/close a resource breakdown; tapping the open one again closes it (toggle). */
   selectResource: (resourceId: string | null) => void
@@ -39,6 +43,7 @@ const INITIAL_UI = {
   selectedEntityId: null,
   selectedResourceId: null,
   onboardingDismissed: false,
+  techPanelOpen: false,
   mode: { kind: 'idle' },
 } as const
 
@@ -47,6 +52,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
   showWelcomeBack: (summary) => set({ welcomeBack: summary }),
   dismissWelcomeBack: () => set({ welcomeBack: null }),
   dismissOnboarding: () => set({ onboardingDismissed: true }),
+  toggleTechPanel: () => set((s) => ({ techPanelOpen: !s.techPanelOpen })),
   // Selecting an entity leaves any arm-to-place mode (mutually exclusive) and closes
   // any open resource breakdown (one inspection focus at a time).
   selectEntity: (entityId) =>

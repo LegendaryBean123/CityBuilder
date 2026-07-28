@@ -64,6 +64,20 @@ export interface EntityState {
 export type Inventory = Readonly<Record<string, number>>
 
 /**
+ * Research progress (M9, D25) — the stored, per-run technology state that D16 promised ("until
+ * M9 introduces genuinely permanent (stored) tech unlocks"). Lives in CityState because it is
+ * prestige-resettable (TDD §3.9/§6.8). Sticky within a run: once a node is unlocked it stays
+ * unlocked (unlike M4's derived, non-sticky building gates). Research Points themselves are a
+ * normal resource in the ledger — only the unlocked-node set is bespoke state.
+ */
+export interface ResearchState {
+  /** Ids of technology nodes researched this run. Order-independent set (kept as an array to
+   *  stay plain serializable data — no Set in saved state). The tech modifier source and the
+   *  `techUnlocked` requirement read it; nothing in the sim writes it except the research intent. */
+  readonly unlocked: ReadonlyArray<string>
+}
+
+/**
  * One reversible spatial action (D5). Stored as the data needed to *invert* the op
  * — undo pops the newest and applies its inverse. Spatial-only: the economy keeps
  * ticking and is never rolled back. Plain serializable data (part of city state).
@@ -107,6 +121,12 @@ export interface CityState {
   /** Bounded stack of reversible spatial ops, newest last (D5). */
   readonly undo: ReadonlyArray<SpatialUndoEntry>
   readonly rng: RngState
+  /**
+   * Research progress (M9) — the stored unlocked-tech set for this run. Read by the tech
+   * modifier source and the `techUnlocked` requirement; written only by the research intent.
+   * Prestige-resettable (part of CityState), tolerant-defaulted on load for pre-M9 saves.
+   */
+  readonly research: ResearchState
   /**
    * Per-run statistics aggregate (M8, D3) — production totals, peaks, timing for *this* run.
    * Written only by the read-only stats tick step, never read by any other system, so it can

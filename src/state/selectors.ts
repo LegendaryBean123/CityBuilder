@@ -25,6 +25,7 @@ import {
   workforceCapacity,
 } from '../systems/citizens/citizens'
 import { isBuildingUnlocked, unmetRequirements } from '../systems/unlocks/unlocks'
+import { techTreeView, type TechNodeView } from '../systems/tech'
 import { canExpandLand, isBoardMaxed, landExpansionCost } from '../systems/placement/land'
 import { nextHint } from '../systems/advisor/advisor'
 import { onboardingStep, type OnboardingStep } from '../systems/onboarding/onboarding'
@@ -137,6 +138,20 @@ export const selectUnmetRequirementsText =
   (defId: string) =>
   (s: GameStoreState): string =>
     unmetRequirements(defId, s.game.world.city, registry).join(' · ')
+
+// ── Technology tree (M9) ─────────────────────────────────────────────────────
+
+/**
+ * The whole tech tree as per-node view models (status/cost/prereqs/effect). Recomputes each
+ * store update — the panel it feeds is only mounted while open, so this is off the hot path
+ * (the HUD/board use narrow primitive selectors). The one sanctioned read of tech state.
+ */
+export const selectTechTree = (s: GameStoreState): TechNodeView[] =>
+  techTreeView(s.game.world.city, registry)
+
+/** Whether any tech node is researchable right now — drives a "research available" badge. */
+export const selectHasResearchAvailable = (s: GameStoreState): boolean =>
+  techTreeView(s.game.world.city, registry).some((n) => n.availability === 'available')
 
 /** Whether the player can expand the board right now (not maxed and affordable). */
 export const selectCanExpandLand = (s: GameStoreState): boolean => canExpandLand(s.game.world.city)

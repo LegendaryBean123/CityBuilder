@@ -29,6 +29,7 @@ const EMPTY_TOTALS: StatTotals = {
   deaths: 0,
   workersAssigned: 0,
   workersUnassigned: 0,
+  techsResearched: 0,
 }
 
 const EMPTY_PEAKS: StatPeaks = { population: 0, producedPerTick: 0 }
@@ -81,6 +82,7 @@ export function hydrateStats(data: unknown): StatAggregates {
       deaths: num(t.deaths, 0),
       workersAssigned: num(t.workersAssigned, 0),
       workersUnassigned: num(t.workersUnassigned, 0),
+      techsResearched: num(t.techsResearched, 0),
     },
     peaks: {
       population: num(p.population, 0),
@@ -115,6 +117,7 @@ export function accrueEvents(
   const gathered = { ...prev.totals.gathered }
   let { buildingsBought, buildingsPlaced, buildingsMoved, buildingsRemoved } = prev.totals
   let { landExpansions, births, deaths, workersAssigned, workersUnassigned } = prev.totals
+  let { techsResearched } = prev.totals
   let peakPopulation = prev.peaks.population
 
   let producedThisTick = 0
@@ -154,6 +157,9 @@ export function accrueEvents(
         if (event.delta > 0) workersAssigned += event.delta
         else workersUnassigned += -event.delta
         break
+      case 'techUnlocked':
+        techsResearched += 1
+        break
       case 'tick':
         // Heartbeat: the whole-tick *count* comes from dt, but the carried population is the
         // peak-population source (an event, so peak is right even with no births/deaths).
@@ -181,6 +187,7 @@ export function accrueEvents(
       deaths,
       workersAssigned,
       workersUnassigned,
+      techsResearched,
     },
     peaks: {
       population: peakPopulation,

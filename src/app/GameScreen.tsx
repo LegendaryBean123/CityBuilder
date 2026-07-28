@@ -9,7 +9,7 @@
 // reverses the last spatial op (D5).
 
 import { useEffect, useMemo, useState } from 'react'
-import { FOOD, PLANKS, STONE, TOOLS, WOOD } from '../content'
+import { FOOD, PLANKS, STONE, TOOLS, WOOD, RESEARCH } from '../content'
 import { dispatchIntent } from '../state/dispatch'
 import { initGame, resetGame, stopGame } from '../state/init'
 import { registry } from '../state/runtime'
@@ -36,6 +36,8 @@ import {
   selectResourceAmount,
   selectResourceCap,
   selectResourceRate,
+  selectTechTree,
+  selectHasResearchAvailable,
   selectUndoDepth,
   selectUnmetRequirementsText,
 } from '../state/selectors'
@@ -51,6 +53,7 @@ import { InventoryTray, type InventoryItemView } from '../ui/components/Inventor
 import { Onboarding } from '../ui/components/Onboarding'
 import { ResourceBreakdown } from '../ui/components/ResourceBreakdown'
 import { SessionMetrics } from '../ui/components/SessionMetrics'
+import { TechTree } from '../ui/components/TechTree'
 import { useSessionMetrics } from '../state/sessionMetrics'
 import { ResourceReadout } from '../ui/components/ResourceReadout'
 import {
@@ -86,7 +89,7 @@ const formatCost = (cost: Readonly<Record<string, number>>): string =>
 
 // The headline resources shown in the HUD: the M3 raws plus the M7 refined goods
 // (Planks, Tools), so a player watches a whole chain fill at a glance.
-const HUD_RESOURCES = [WOOD, FOOD, STONE, PLANKS, TOOLS] as const
+const HUD_RESOURCES = [WOOD, FOOD, STONE, PLANKS, TOOLS, RESEARCH] as const
 
 // Playtest instrumentation is opt-in via `?playtest` so the default MVP stays clean
 // (Checkpoint A: observe behaviour on a shared build without cluttering everyone's UI).
@@ -190,6 +193,38 @@ function ExpandLandButton() {
   )
 }
 
+/** The research toggle (M9): opens the tree panel; a dot flags a researchable node waiting. */
+function ResearchToggleButton() {
+  const toggle = useUiStore((s) => s.toggleTechPanel)
+  const open = useUiStore((s) => s.techPanelOpen)
+  const hasResearch = useGameStore(selectHasResearchAvailable)
+  return (
+    <ActionButton
+      label={`Research${open ? ' ▾' : ''}${hasResearch ? ' •' : ''}`}
+      variant="secondary"
+      onClick={toggle}
+    />
+  )
+}
+
+/** Smart wrapper: subscribes to the tech view + RP and dispatches the research intent (M9). */
+function ResearchPanel() {
+  const nodes = useGameStore(selectTechTree)
+  const rp = useGameStore(selectResourceAmount(RESEARCH))
+  const rpRate = useGameStore(selectResourceRate(RESEARCH))
+  const close = useUiStore((s) => s.toggleTechPanel)
+  return (
+    <TechTree
+      nodes={nodes}
+      researchAmount={rp}
+      researchRate={rpRate}
+      formatCost={formatCost}
+      onResearch={(techId) => dispatchIntent({ type: 'researchTech', techId })}
+      onClose={close}
+    />
+  )
+}
+
 export function GameScreen() {
   useEffect(() => {
     let active = true
@@ -236,6 +271,7 @@ export function GameScreen() {
   const dismissWelcomeBack = useUiStore((s) => s.dismissWelcomeBack)
   const selectedResourceId = useUiStore((s) => s.selectedResourceId)
   const selectResource = useUiStore((s) => s.selectResource)
+  const techPanelOpen = useUiStore((s) => s.techPanelOpen)
 
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
 
@@ -254,7 +290,7 @@ export function GameScreen() {
   // re-render. Resource *amounts* drift between those events, which is fine: forecasts
   // assume availability (like the full-staffing preview), and rates don't depend on amounts.
   const boardCity = useMemo<CityState>(() => {
-    const { resources, growth, nextEntityId, undo, rng, stats } =
+    const { resources, growth, nextEntityId, undo, rng, stats, research } =
       useGameStore.getState().game.world.city
     return {
       map,
@@ -267,6 +303,7 @@ export function GameScreen() {
       undo,
       rng,
       stats,
+      research,
     }
   }, [map, entities, inventory, population])
 
@@ -506,6 +543,7 @@ export function GameScreen() {
       <div className="flex flex-wrap gap-3">
         <ActionButton label="Gather Wood (+1)" onClick={() => dispatchIntent({ type: 'tap' })} />
         <ExpandLandButton />
+        <ResearchToggleButton />
         <ActionButton
           label={`Undo${undoDepth > 0 ? ` (${undoDepth})` : ''}`}
           variant="secondary"
@@ -516,6 +554,8 @@ export function GameScreen() {
           }}
         />
       </div>
+
+      {techPanelOpen && <ResearchPanel />}
 
       <div className="flex flex-wrap gap-3">
         {buyable.map((def) => (

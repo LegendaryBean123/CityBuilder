@@ -13,6 +13,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { emptyStats } from '../stats'
+import { emptyResearch } from '../tech'
 import { productionRates, entityProduction, resolveProduction } from '../production/production'
 import { netProductionRates } from '../economy/rates'
 import { marketModifiers } from '../placement/market'
@@ -62,6 +63,7 @@ function maxedCity(): CityState {
     nextEntityId: id,
     undo: [],
     rng: { seed: 1, cursor: 0 },
+    research: emptyResearch(),
     stats: emptyStats(),
   }
 }

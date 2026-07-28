@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { emptyStats } from '../stats'
+import { emptyResearch } from '../tech'
 import { adjacencyModifiers, ADJACENCY_MODIFIER_TYPE } from './adjacency'
 import { entityProduction, resolveProduction } from '../production/production'
 import { applyModifiers } from '../../engine/modifiers/modifierStack'
@@ -29,6 +30,7 @@ const cityWith = (crossForests: boolean): CityState => {
     nextEntityId: 2,
     undo: [],
     rng: { seed: 1, cursor: 0 },
+    research: emptyResearch(),
     stats: emptyStats(),
   }
 }

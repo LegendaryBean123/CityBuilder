@@ -7,18 +7,28 @@
 // referencing a resource that doesn't exist is a data bug, and types alone can't
 // catch a bad string ID.
 
-import type { BuildingDef, ContentCatalog, ResourceDef, TerrainDef } from '../../types/content'
+import type {
+  BuildingDef,
+  ContentCatalog,
+  Requirement,
+  ResourceDef,
+  TechDef,
+  TerrainDef,
+} from '../../types/content'
 
 export interface ContentRegistry {
   getResource(id: string): ResourceDef
   getBuilding(id: string): BuildingDef
   getTerrain(id: string): TerrainDef
+  getTech(id: string): TechDef
   findResource(id: string): ResourceDef | undefined
   findBuilding(id: string): BuildingDef | undefined
   findTerrain(id: string): TerrainDef | undefined
+  findTech(id: string): TechDef | undefined
   allResources(): ReadonlyArray<ResourceDef>
   allBuildings(): ReadonlyArray<BuildingDef>
   allTerrain(): ReadonlyArray<TerrainDef>
+  allTech(): ReadonlyArray<TechDef>
 }
 
 export class ContentValidationError extends Error {}
@@ -51,6 +61,30 @@ export function createRegistry(catalog: ContentCatalog): ContentRegistry {
       throw new ContentValidationError(`Duplicate building id: "${def.id}"`)
     }
     buildings.set(def.id, def)
+  }
+
+  const techs = new Map<string, TechDef>()
+  for (const def of catalog.technologies ?? []) {
+    if (techs.has(def.id)) {
+      throw new ContentValidationError(`Duplicate technology id: "${def.id}"`)
+    }
+    techs.set(def.id, def)
+  }
+
+  // One generic requirement-reference check for *both* buildings and tech nodes (M9): every
+  // string ID a Requirement names must resolve. Reusing one function for both owners is what
+  // keeps the D16 vocabulary a single source of truth — a `techUnlocked` gate on a building and
+  // a DAG edge on a tech node are validated identically.
+  const checkRequirement = (req: Requirement, owner: string): void => {
+    if (req.kind === 'resourceAmount' && !resources.has(req.resourceId)) {
+      throw new ContentValidationError(`${owner} requires unknown resource "${req.resourceId}"`)
+    }
+    if (req.kind === 'buildingCount' && req.defId !== undefined && !buildings.has(req.defId)) {
+      throw new ContentValidationError(`${owner} requires unknown building "${req.defId}"`)
+    }
+    if (req.kind === 'techUnlocked' && !techs.has(req.techId)) {
+      throw new ContentValidationError(`${owner} requires unknown technology "${req.techId}"`)
+    }
   }
 
   // Cross-reference validation: every cost + every producer output must name a
@@ -111,21 +145,59 @@ export function createRegistry(catalog: ContentCatalog): ContentRegistry {
         )
       }
     }
-    // Unlock requirements (M4) must reference real content where they name it, so a
-    // typo'd resource/def id in a gate fails at startup, not silently mid-play.
+    // Unlock requirements (M4) must reference real content where they name it, so a typo'd
+    // resource/def/tech id in a gate fails at startup, not silently mid-play. Now covers the
+    // M9 `techUnlocked` kind too, via the shared checker.
     for (const req of building.requires ?? []) {
-      if (req.kind === 'resourceAmount' && !resources.has(req.resourceId)) {
+      checkRequirement(req, `Building "${building.id}"`)
+    }
+  }
+
+  // Technology validation (M9, §12.7): costs + prereqs + modifier targets must resolve, and the
+  // prerequisite graph must be acyclic (it is a *DAG* — a cycle would make a node unreachable).
+  for (const tech of techs.values()) {
+    for (const resourceId of Object.keys(tech.cost)) {
+      if (!resources.has(resourceId)) {
         throw new ContentValidationError(
-          `Building "${building.id}" requires unknown resource "${req.resourceId}"`,
+          `Technology "${tech.id}" costs unknown resource "${resourceId}"`,
         )
       }
-      if (req.kind === 'buildingCount' && req.defId !== undefined && !buildings.has(req.defId)) {
+    }
+    for (const req of tech.requires ?? []) {
+      checkRequirement(req, `Technology "${tech.id}"`)
+    }
+    for (const mod of tech.modifiers ?? []) {
+      if (mod.target.kind === 'producesResource' && !resources.has(mod.target.resourceId)) {
         throw new ContentValidationError(
-          `Building "${building.id}" requires unknown building "${req.defId}"`,
+          `Technology "${tech.id}" modifies unknown resource "${mod.target.resourceId}"`,
         )
       }
     }
   }
+
+  // Acyclicity of the tech DAG: follow `techUnlocked` prerequisite edges with a DFS and reject
+  // any cycle. A cycle is a content bug that would make a whole fork of the tree unreachable
+  // (each node forever waiting on the other) — caught at load, never mid-play.
+  const techPrereqs = (id: string): string[] =>
+    (techs.get(id)?.requires ?? [])
+      .filter((r): r is Extract<Requirement, { kind: 'techUnlocked' }> => r.kind === 'techUnlocked')
+      .map((r) => r.techId)
+  const VISITING = 1
+  const DONE = 2
+  const marks = new Map<string, number>()
+  const visit = (id: string, path: string[]): void => {
+    const mark = marks.get(id)
+    if (mark === DONE) return
+    if (mark === VISITING) {
+      throw new ContentValidationError(
+        `Technology prerequisite cycle detected: ${[...path, id].join(' → ')}`,
+      )
+    }
+    marks.set(id, VISITING)
+    for (const prereq of techPrereqs(id)) visit(prereq, [...path, id])
+    marks.set(id, DONE)
+  }
+  for (const id of techs.keys()) visit(id, [])
 
   const mustGet = <T>(map: Map<string, T>, id: string, kind: string): T => {
     const def = map.get(id)
@@ -137,11 +209,14 @@ export function createRegistry(catalog: ContentCatalog): ContentRegistry {
     getResource: (id) => mustGet(resources, id, 'resource'),
     getBuilding: (id) => mustGet(buildings, id, 'building'),
     getTerrain: (id) => mustGet(terrain, id, 'terrain'),
+    getTech: (id) => mustGet(techs, id, 'technology'),
     findResource: (id) => resources.get(id),
     findBuilding: (id) => buildings.get(id),
     findTerrain: (id) => terrain.get(id),
+    findTech: (id) => techs.get(id),
     allResources: () => catalog.resources,
     allBuildings: () => catalog.buildings,
     allTerrain: () => catalog.terrain,
+    allTech: () => catalog.technologies ?? [],
   }
 }

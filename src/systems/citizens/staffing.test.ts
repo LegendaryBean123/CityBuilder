@@ -3,6 +3,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { emptyStats } from '../stats'
+import { emptyResearch } from '../tech'
 import { assignWorker, unassignWorker, assignedCitizens, idleCitizens } from './citizens'
 import { staffingModifiers, STAFFING_MODIFIER_TYPE } from './staffing'
 import { entityProduction, resolveProduction } from '../production/production'
@@ -23,6 +24,7 @@ const cityWith = (workers: number, population = 5): CityState => {
     inventory: {},
     population,
     growth: 0,
+    research: emptyResearch(),
     stats: emptyStats(),
     nextEntityId: 2,
     undo: [],
@@ -112,6 +114,7 @@ describe('staffing composes with adjacency across modifier types (D4)', () => {
       nextEntityId: 2,
       undo: [],
       rng: { seed: 1, cursor: 0 },
+      research: emptyResearch(),
       stats: emptyStats(),
     }
     const [wood] = entityProduction(camp, city, registry, spatial)

@@ -7,6 +7,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { emptyStats } from '../stats'
+import { emptyResearch } from '../tech'
 import {
   resolveProduction,
   entityProduction,
@@ -71,6 +72,7 @@ function makeCity({ width = 4, height = 1, tiles, entities, amounts }: CityOpts)
     nextEntityId: entities.length + 1,
     undo: [],
     rng: { seed: 1, cursor: 0 },
+    research: emptyResearch(),
     stats: emptyStats(),
   }
 }

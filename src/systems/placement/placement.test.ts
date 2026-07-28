@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { emptyStats } from '../stats'
+import { emptyResearch } from '../tech'
 import { canPlace, placeBuilding, moveBuilding, removeBuilding, undoSpatial } from './placement'
 import { createSpatialService } from '../../engine/spatial/spatialService'
 import { buildRegistry, LUMBER_CAMP, WOOD } from '../../content'
@@ -25,6 +26,7 @@ const baseCity = (inventory: Record<string, number> = { [LUMBER_CAMP]: 2 }): Cit
   nextEntityId: 1,
   undo: [],
   rng: { seed: 1, cursor: 0 },
+  research: emptyResearch(),
   stats: emptyStats(),
 })
 
