@@ -3,8 +3,7 @@
 // Pure sim, tested hard (R4).
 
 import { describe, it, expect } from 'vitest'
-import { emptyStats } from '../stats'
-import { emptyResearch } from '../tech'
+import { makeCity as baseCity } from '../../test/city'
 import { resolvePopulation, foodConsumptionRate } from './population'
 import { populationFloor, housingCapacity, assignedCitizens, FOOD_PER_CITIZEN } from './citizens'
 import { buildRegistry, FARM, HOUSE, LUMBER_CAMP, FOOD } from '../../content'
@@ -21,7 +20,7 @@ interface CityOpts {
 
 /** An 8×8 all-grass city with the given population/food/buildings (positions don't matter here). */
 function makeCity({ population, food = 0, entities = [], growth = 0 }: CityOpts): CityState {
-  return {
+  return baseCity({
     map: { width: 8, height: 8, tiles: Array<string>(64).fill('grass') },
     resources: {
       wood: { amount: 0, cap: 1000 },
@@ -29,15 +28,10 @@ function makeCity({ population, food = 0, entities = [], growth = 0 }: CityOpts)
       stone: { amount: 0, cap: 1000 },
     },
     entities,
-    inventory: {},
     population,
     growth,
     nextEntityId: entities.length + 1,
-    undo: [],
-    rng: { seed: 1, cursor: 0 },
-    research: emptyResearch(),
-    stats: emptyStats(),
-  }
+  })
 }
 
 const ent = (id: string, defId: string, workers = 0, x = 0, y = 0): EntityState => ({

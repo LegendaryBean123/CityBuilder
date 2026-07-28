@@ -16,8 +16,9 @@
 //   • a cross-branch synergy node (advanced_engineering needs a prereq from *each* branch),
 //     making the graph a web (GDD §66).
 
-import type { TechDef } from '../../types/content'
+import type { Requirement, TechDef } from '../../types/content'
 import { WOOD, FOOD, STONE, PLANKS, TOOLS, RESEARCH } from '../resources'
+import { TOWN } from '../eras'
 
 // ── Node ids ─────────────────────────────────────────────────────────────────
 export const IMPROVED_TOOLS = 'improved_tools'
@@ -37,6 +38,15 @@ const COST_SCIENTIFIC_METHOD = 25
 const COST_FORK = 45
 const COST_ADVANCED_ENGINEERING = 60
 
+/**
+ * Research is the Town era's reveal (M10): the tree's *root* nodes carry an era gate, and every
+ * deeper node inherits it transitively through its `techUnlocked` prerequisites — so one gate per
+ * lane opens the whole branch, and a future era-4 branch is gated the same way with no new
+ * mechanism. `tier` on each def has been the reserved seam for this since M9; the gate is an
+ * ordinary Requirement, so the tech system needed no change at all to become era-aware.
+ */
+const REQUIRES_TOWN: Requirement = { kind: 'eraAtLeast', eraId: TOWN }
+
 export const technologies: ReadonlyArray<TechDef> = [
   // ── Industry branch ─────────────────────────────────────────────────────────
   {
@@ -46,7 +56,8 @@ export const technologies: ReadonlyArray<TechDef> = [
     branch: 'industry',
     tier: 1,
     cost: { [RESEARCH]: COST_IMPROVED_TOOLS },
-    // Root node (no prereqs) — the entry into the Industry lane.
+    // Root of the Industry lane: no tech prerequisite, only the era gate that opens research.
+    requires: [REQUIRES_TOWN],
     modifiers: [{ percent: 0.15, target: { kind: 'producesResource', resourceId: TOOLS } }],
   },
   {
@@ -89,7 +100,8 @@ export const technologies: ReadonlyArray<TechDef> = [
     branch: 'science',
     tier: 1,
     cost: { [RESEARCH]: COST_SCIENTIFIC_METHOD },
-    // Root node — the Science lane's entry; compounds RP so the rest of the tree comes faster.
+    // Root of the Science lane; compounds RP so the rest of the tree comes faster.
+    requires: [REQUIRES_TOWN],
     modifiers: [{ percent: 0.25, target: { kind: 'producesResource', resourceId: RESEARCH } }],
   },
   {

@@ -2,8 +2,7 @@
 // production scaling (P1) through the modifier stack. Pure sim, tested hard (R4).
 
 import { describe, it, expect } from 'vitest'
-import { emptyStats } from '../stats'
-import { emptyResearch } from '../tech'
+import { makeCity } from '../../test/city'
 import { assignWorker, unassignWorker, assignedCitizens, idleCitizens } from './citizens'
 import { staffingModifiers, STAFFING_MODIFIER_TYPE } from './staffing'
 import { entityProduction, resolveProduction } from '../production/production'
@@ -17,19 +16,13 @@ const spatial = createSpatialService()
 /** A camp with `workers` on plain grass; city population defaults generously. */
 const cityWith = (workers: number, population = 5): CityState => {
   const camp: EntityState = { id: 'e1', defId: LUMBER_CAMP, position: { x: 0, y: 0 }, workers }
-  return {
+  return makeCity({
     map: { width: 3, height: 1, tiles: ['grass', 'grass', 'grass'] },
     resources: { [WOOD]: { amount: 0, cap: 1000 } },
     entities: [camp],
-    inventory: {},
     population,
-    growth: 0,
-    research: emptyResearch(),
-    stats: emptyStats(),
     nextEntityId: 2,
-    undo: [],
-    rng: { seed: 1, cursor: 0 },
-  }
+  })
 }
 
 describe('staffing assignment', () => {
@@ -104,19 +97,13 @@ describe('staffing composes with adjacency across modifier types (D4)', () => {
   it('half-staffed camp beside one forest = base × (1 + 0.1) × 0.5', () => {
     // (0,0) camp with forest at (1,0): +10% adjacency, half staffing.
     const camp: EntityState = { id: 'e1', defId: LUMBER_CAMP, position: { x: 0, y: 0 }, workers: 1 }
-    const city: CityState = {
+    const city: CityState = makeCity({
       map: { width: 2, height: 1, tiles: ['grass', FOREST] },
       resources: { [WOOD]: { amount: 0, cap: 1000 } },
       entities: [camp],
-      inventory: {},
       population: 3,
-      growth: 0,
       nextEntityId: 2,
-      undo: [],
-      rng: { seed: 1, cursor: 0 },
-      research: emptyResearch(),
-      stats: emptyStats(),
-    }
+    })
     const [wood] = entityProduction(camp, city, registry, spatial)
     expect(wood.effective).toBeCloseTo(1 * 1.1 * 0.5, 10) // 0.55
   })

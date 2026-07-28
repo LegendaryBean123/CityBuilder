@@ -27,7 +27,10 @@ import {
   PLANKS,
   TOOLS,
   GRASS,
+  SETTLEMENT,
+  VILLAGE,
 } from '../../content'
+import { inEra } from '../../test/city'
 import { isBuildingUnlocked } from '../unlocks/unlocks'
 import { workforceCapacity } from '../citizens/citizens'
 import type { GameState } from '../../types/state'
@@ -61,9 +64,12 @@ function setPopulation(s: GameState, population: number): GameState {
 }
 
 /** A well-provisioned starting point: big workforce + fed + raw stockpiles, so the assertions
- *  land on chain *mechanics* (recipes, gating, determinism) rather than on grinding raws. */
-function provisioned(seed: number): GameState {
+ *  land on chain *mechanics* (recipes, gating, determinism) rather than on grinding raws.
+ *  `era` defaults to the Village — the era that reveals the refining tier (M10) — since that is
+ *  the context every chain assertion below is about; the era gate itself is tested in M10's suite. */
+function provisioned(seed: number, era: string = VILLAGE): GameState {
   let s = createInitialState(registry, seed)
+  s = inEra(s, era)
   s = setPopulation(s, 40)
   s = setResource(s, FOOD, 100000) // no famine → workers stay assigned through the run
   s = setResource(s, WOOD, 100000)
@@ -97,17 +103,18 @@ function buyPlaceStaff(s: GameState, defId: string): { state: GameState; entityI
 
 describe('M7 acceptance — production chains, self-gating and deterministic, no dev intervention', () => {
   it('runs Wood → Planks → Tools end-to-end, gated in order by data-driven unlocks', () => {
-    let s = provisioned(7777)
-
-    // ── UNLOCK gate 1: the Sawmill is locked until the settlement is established (4 buildings). ──
-    expect(isBuildingUnlocked(SAWMILL, city(s), registry)).toBe(false)
-
-    // Build the settlement: three Lumber Camps (Wood) + a Quarry (Stone) = 4 buildings.
+    // ── UNLOCK gate 1: refining is the Village's reveal (M10) — in the Settlement there is no
+    // Sawmill to be had, no matter how much has been built. ──
+    let s = provisioned(7777, SETTLEMENT)
     s = buyPlaceStaff(s, LUMBER_CAMP).state
     s = buyPlaceStaff(s, LUMBER_CAMP).state
     s = buyPlaceStaff(s, LUMBER_CAMP).state
     s = buyPlaceStaff(s, QUARRY).state
     expect(city(s).entities).toHaveLength(4)
+    expect(isBuildingUnlocked(SAWMILL, city(s), registry)).toBe(false)
+
+    // Charter the Village and the whole refining tier appears at once.
+    s = inEra(s, VILLAGE)
     expect(isBuildingUnlocked(SAWMILL, city(s), registry)).toBe(true)
 
     // ── UNLOCK gate 2: the Workshop can't open until Planks physically exist. ──

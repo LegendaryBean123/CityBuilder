@@ -9,8 +9,9 @@ import { buildings } from './buildings'
 import { resources } from './resources'
 import { terrain } from './terrain'
 import { technologies } from './tech'
+import { eras } from './eras'
 
-export const catalog: ContentCatalog = { resources, buildings, terrain, technologies }
+export const catalog: ContentCatalog = { resources, buildings, terrain, technologies, eras }
 
 export function buildRegistry(): ContentRegistry {
   return createRegistry(catalog)
@@ -39,3 +40,4 @@ export {
   ADVANCED_ENGINEERING,
   INDUSTRIAL_DOCTRINE,
 } from './tech'
+export { eras, SETTLEMENT, VILLAGE, TOWN } from './eras'

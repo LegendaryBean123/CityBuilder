@@ -1,25 +1,16 @@
 import { describe, it, expect } from 'vitest'
-import { emptyStats } from '../stats'
-import { emptyResearch } from '../tech'
+import { makeCity } from '../../test/city'
 import { addResource, canAfford, spend } from './economy'
 import type { CityState } from '../../types/state'
 
-const city = (): CityState => ({
-  map: { width: 1, height: 1, tiles: ['grass'] },
-  resources: {
-    wood: { amount: 50, cap: 100 },
-    stone: { amount: 10, cap: 100 },
-  },
-  entities: [],
-  inventory: {},
-  population: 0,
-  growth: 0,
-  nextEntityId: 1,
-  undo: [],
-  rng: { seed: 1, cursor: 0 },
-  research: emptyResearch(),
-  stats: emptyStats(),
-})
+const city = (): CityState =>
+  makeCity({
+    map: { width: 1, height: 1, tiles: ['grass'] },
+    resources: {
+      wood: { amount: 50, cap: 100 },
+      stone: { amount: 10, cap: 100 },
+    },
+  })
 
 describe('economy', () => {
   it('adds a resource up to its cap, wasting overflow', () => {

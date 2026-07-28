@@ -17,6 +17,7 @@ import { hashValue } from '../../utils/hash'
 import { buildRegistry, LUMBER_CAMP, WOOD, GRASS } from '../../content'
 import { emptyStats } from './stats'
 import { totalGathered, totalProduced, peakPopulation, durationSeconds } from './queries'
+import { eraAvailability } from '../eras'
 import type { GameState } from '../../types/state'
 import type { Intent } from '../../types/intents'
 
@@ -133,7 +134,12 @@ describe('persistence: aggregates survive save/load; ring buffer is not in the s
   })
 })
 
-describe('read-only: statistics can never influence the simulation', () => {
+// M10 narrowed D24's "nothing reads the aggregate" to "nothing *but the era gate* reads it"
+// (D26). The guarantee that actually matters is unchanged and asserted below: statistics cannot
+// steer the *economy* — production, population, RNG, or the clock. The era gate is the single
+// sanctioned reader, it is deliberate, and it preserves determinism because the aggregate is a
+// pure fold of the event stream (same seed + intents ⇒ same stats ⇒ same era).
+describe('read-only: statistics can never influence the economy', () => {
   /** Zero both stat slices so two states can be compared for *sim* equivalence only. */
   function withoutStats(s: GameState): GameState {
     return {
@@ -165,8 +171,29 @@ describe('read-only: statistics can never influence the simulation', () => {
     }
     const poisonedNext = tick(poisoned)
 
-    // The simulation (everything except the stats slices) is byte-identical: no sim step
-    // reads the aggregate, so it cannot steer production, population, RNG, or the clock.
+    // The simulation (everything except the stats slices) is byte-identical: no production,
+    // population, RNG or clock step reads the aggregate, so it cannot steer the economy.
     expect(hashValue(withoutStats(poisonedNext))).toBe(hashValue(withoutStats(normalNext)))
+  })
+
+  it('the era gate is the one sanctioned reader — and it reads the *per-run* aggregate', () => {
+    // Stated as a test rather than a comment, because "which slice does progression read?" is
+    // exactly the kind of invariant that decays silently. The run copy resets on prestige; the
+    // lifetime copy must not be able to carry an era gate across runs.
+    const base = scriptedRun(5, 0)
+    const lifetimeOnly: GameState = {
+      ...base,
+      meta: {
+        ...base.meta,
+        stats: {
+          ...emptyStats(),
+          ticks: 1,
+          totals: { ...emptyStats().totals, buildingsPlaced: 99 },
+        },
+      },
+      world: { ...base.world, city: { ...base.world.city, stats: emptyStats() } },
+    }
+    // A lifetime aggregate full of achievements does not open this run's gate.
+    expect(eraAvailability(lifetimeOnly.world.city, registry)).toBe('locked')
   })
 })

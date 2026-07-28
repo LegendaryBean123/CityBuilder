@@ -12,8 +12,7 @@
 // the game can reach — so if the tick is cheap here it is cheap everywhere.
 
 import { describe, it, expect } from 'vitest'
-import { emptyStats } from '../stats'
-import { emptyResearch } from '../tech'
+import { makeCity } from '../../test/city'
 import { productionRates, entityProduction, resolveProduction } from '../production/production'
 import { netProductionRates } from '../economy/rates'
 import { marketModifiers } from '../placement/market'
@@ -49,7 +48,7 @@ function maxedCity(): CityState {
       })
     }
   }
-  return {
+  return makeCity({
     map: { width: size, height: size, tiles },
     resources: {
       [WOOD]: { amount: 0, cap: 1_000_000 },
@@ -57,15 +56,9 @@ function maxedCity(): CityState {
       [STONE]: { amount: 0, cap: 1_000_000 },
     },
     entities,
-    inventory: {},
     population: 100_000, // far more than enough to staff every camp
-    growth: 0,
     nextEntityId: id,
-    undo: [],
-    rng: { seed: 1, cursor: 0 },
-    research: emptyResearch(),
-    stats: emptyStats(),
-  }
+  })
 }
 
 describe('large-city stress (Checkpoint A perf close-out)', () => {

@@ -11,6 +11,7 @@ import {
   CRAFTSMANSHIP,
   SCIENTIFIC_METHOD,
   ADVANCED_ENGINEERING,
+  TOWN,
 } from '../../content'
 import { createInitialCity } from '../sim/pipeline'
 import {
@@ -25,10 +26,18 @@ import type { CityState } from '../../types/state'
 
 const registry = buildRegistry()
 
-/** A fresh city with `rp` Research Points (cap raised so tests never clip). */
+/**
+ * A fresh city with `rp` Research Points (cap raised so tests never clip), chartered as a Town —
+ * the era that reveals research (M10). Pinned directly rather than advanced through the gate, so
+ * this suite stays about the *tech transaction*; the era gate has its own suite.
+ */
 function cityWithRP(rp: number): CityState {
   const c = createInitialCity(registry, 1)
-  return { ...c, resources: { ...c.resources, [RESEARCH]: { amount: rp, cap: 100_000 } } }
+  return {
+    ...c,
+    era: { currentId: TOWN },
+    resources: { ...c.resources, [RESEARCH]: { amount: rp, cap: 100_000 } },
+  }
 }
 
 /** Mark techs unlocked without going through the spend (test scaffolding for prereq setups). */

@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { emptyStats } from '../stats'
-import { emptyResearch } from '../tech'
+import { makeCity } from '../../test/city'
 import { adjacencyModifiers, ADJACENCY_MODIFIER_TYPE } from './adjacency'
 import { entityProduction, resolveProduction } from '../production/production'
 import { applyModifiers } from '../../engine/modifiers/modifierStack'
@@ -16,7 +15,7 @@ const camp: EntityState = { id: 'e1', defId: LUMBER_CAMP, position: { x: 1, y: 1
 // camp there sees 4 forests (+40%). `forests` toggles the four cross tiles.
 const cityWith = (crossForests: boolean): CityState => {
   const cross = crossForests ? FOREST : GRASS
-  return {
+  return makeCity({
     map: {
       width: 3,
       height: 3,
@@ -24,15 +23,9 @@ const cityWith = (crossForests: boolean): CityState => {
     },
     resources: { [WOOD]: { amount: 0, cap: 1000 } },
     entities: [camp],
-    inventory: {},
     population: 2,
-    growth: 0,
     nextEntityId: 2,
-    undo: [],
-    rng: { seed: 1, cursor: 0 },
-    research: emptyResearch(),
-    stats: emptyStats(),
-  }
+  })
 }
 
 describe('terrain adjacency — the first modifier source (D4)', () => {

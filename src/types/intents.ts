@@ -66,6 +66,17 @@ export interface ResearchTechIntent {
   readonly techId: string
 }
 
+/**
+ * Commission the Advancement Project (M10): pay the next era's resource basket and enter it.
+ * A deliberate player act, not an automatic threshold — GDD §55 wants advancing to be an earned,
+ * celebrated build. Being an intent also keeps it deterministic (it lives in the replayed intent
+ * log, exactly like `researchTech`) and keeps an offline absence from silently re-writing the
+ * ruleset under a returning player.
+ */
+export interface AdvanceEraIntent {
+  readonly type: 'advanceEra'
+}
+
 export type Intent =
   | TapIntent
   | BuyBuildingIntent
@@ -77,3 +88,4 @@ export type Intent =
   | UnassignWorkerIntent
   | ExpandLandIntent
   | ResearchTechIntent
+  | AdvanceEraIntent

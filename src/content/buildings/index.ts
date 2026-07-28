@@ -9,10 +9,11 @@
 // what a def *says* (a producer's recipe, a workforce's capacity, an adjacency rule)
 // — never a hardcoded id branch. Adding a building — raw or refined — is a data edit here.
 
-import type { BuildingDef } from '../../types/content'
+import type { BuildingAdjacencyBonus, BuildingDef, Requirement } from '../../types/content'
 import { FOOD, STONE, WOOD, PLANKS, TOOLS, RESEARCH } from '../resources'
 import { FOREST, ROCK } from '../terrain'
 import { ADVANCED_ENGINEERING } from '../tech'
+import { TOWN, VILLAGE } from '../eras'
 
 export const LUMBER_CAMP = 'lumber_camp'
 export const FARM = 'farm'
@@ -32,19 +33,50 @@ export const FOUNDRY = 'foundry'
 const QUARRY_UNLOCK_BUILDINGS = 3
 const MARKET_UNLOCK_POPULATION = 8
 
-// [tuning] M7 chain gates. The Sawmill opens once the settlement is going (it wants
-// the same forest the Lumber Camps do). The Workshop can't open until Planks actually
-// *exist* — a resourceAmount gate on the new refined good forces the chain to be built
-// in order (you must run the Sawmill before the factory). The Town Hall likewise waits
-// on Tools, proving the whole chain end-to-end. Reuses the D16 Requirement vocabulary
-// with no new evaluator code.
-const SAWMILL_UNLOCK_BUILDINGS = 4
+// [tuning] M7 chain gates, re-hung on eras in M10. The refining tier *is* the Village's headline
+// mechanic, so reaching the Village is what reveals it — the milestone cadence that used to open
+// the Sawmill (a building count) became the era's own advancement gate instead. The intra-tier
+// ordering stays as it was: the Workshop still can't open until Planks physically exist, and the
+// Town Hall until Tools do, so the chain must still be built in order *within* the era. Two
+// requirement kinds side by side, one generic evaluator, no new gate system (D16 → D25 → D26).
 const WORKSHOP_UNLOCK_PLANKS = 10
 const TOWN_HALL_UNLOCK_TOOLS = 5
 
-// [tuning] M9. The Research Lab opens once the chain produces Tools (a resourceAmount gate, no
-// tech needed — it must be reachable *before* any research, or RP could never start flowing).
+// [tuning] M9. The Research Lab opens in the Town — research is that era's reveal — and still
+// wants Tools in hand, so RP can start flowing the moment the era arrives without a deadlock
+// (you research *after* the Lab produces, never before).
 const RESEARCH_LAB_UNLOCK_TOOLS = 5
+
+/** The Village reveal: the refining tier arrives with the era that is *about* refining. */
+const REQUIRES_VILLAGE: Requirement = { kind: 'eraAtLeast', eraId: VILLAGE }
+/** The Town reveal: research and the industrial upgrades arrive with the chartered town. */
+const REQUIRES_TOWN: Requirement = { kind: 'eraAtLeast', eraId: TOWN }
+
+// ── Town-era zoning (M10, D27) ───────────────────────────────────────────────
+// The era's headline mechanic, expressed purely as data. Every rule is gated on the Town, so it
+// contributes exactly nothing for the first two eras and then, the moment the city charters,
+// every industrial tile is re-scored at once — without a single existing building changing,
+// moving, or being taken away. That is the "re-solve the city you already own" beat (GDD §14).
+//
+// The rules are deliberately *two-sided* (GDD §36). Each industrial building both:
+//   • dislikes Houses beside it (nuisance — nobody wants to live next to the works), and
+//   • likes its own supplier beside it (the goods don't have to travel).
+// One-sided synergy would collapse the board into a single blob; the pairing forces a genuine
+// tradeoff and makes the optimal city grow *structure* — a working quarter set apart from a
+// residential one — which is exactly the legible-city fantasy the GDD is after.
+//
+// [tuning] Nuisance is sized to sting without punishing (a single adjacent House costs about
+// what one good terrain tile earns), and supply proximity is sized to reward but not to make
+// clustering mandatory. A building with houses on every side loses real output; one that never
+// zones at all is merely playing an older, worse layout — never broken (Pillar 3/8).
+const NUISANCE_PER_HOUSE = -0.15
+const SUPPLY_PROXIMITY = 0.1
+
+const zoning = (defId: string, percentPerNeighbor: number): BuildingAdjacencyBonus => ({
+  defId,
+  percentPerNeighbor,
+  requires: [REQUIRES_TOWN],
+})
 
 // [tuning] Shared worker-slot count for the M3 producers. Two slots per building
 // makes partial staffing (50%) a visible, forgiving state (P1) without deep micro.
@@ -163,8 +195,11 @@ export const buildings: ReadonlyArray<BuildingDef> = [
     // bespoke "near a lumber camp" rule: the pull is a data-only consequence of shared
     // terrain appetite through the existing adjacency seam.
     adjacencyBonuses: [{ terrain: FOREST, percentPerTile: 0.1 }],
-    // Opens once the settlement is established (R5) — same generic gate as the Quarry.
-    requires: [{ kind: 'buildingCount', min: SAWMILL_UNLOCK_BUILDINGS }],
+    // Town-era zoning (D27): the mill wants its Lumber Camps close and its neighbours' Houses
+    // far. Inert until the Town, then it re-scores the timber quarter the player already built.
+    neighborBonuses: [zoning(LUMBER_CAMP, SUPPLY_PROXIMITY), zoning(HOUSE, NUISANCE_PER_HOUSE)],
+    // Revealed by the Village — the era whose whole point is that refining now exists (M10).
+    requires: [REQUIRES_VILLAGE],
   },
   {
     id: WORKSHOP,
@@ -191,9 +226,17 @@ export const buildings: ReadonlyArray<BuildingDef> = [
     // Sawmills) and stone (Quarries + Workshops) — and the factory that draws from both
     // is torn between them, a genuinely new layout puzzle built from data alone.
     adjacencyBonuses: [{ terrain: ROCK, percentPerTile: 0.1 }],
-    // Can't open until Planks physically exist (R5) — forces the chain order. A
-    // resourceAmount gate on a *refined* good, proving the D16 vocabulary generalises.
-    requires: [{ kind: 'resourceAmount', resourceId: PLANKS, min: WORKSHOP_UNLOCK_PLANKS }],
+    // Town-era zoning (D27): the factory draws from the Sawmill, so it wants one adjacent — and
+    // it is the dirtiest thing in a small town, so Houses beside it cost the most. The Workshop
+    // is where the era's tension lands hardest: it already wants rock (terrain), and now it also
+    // wants its supplier close and homes away, on a board that has room for maybe two of those.
+    neighborBonuses: [zoning(SAWMILL, SUPPLY_PROXIMITY), zoning(HOUSE, NUISANCE_PER_HOUSE)],
+    // Village-revealed like the Sawmill, but still gated on Planks actually existing (R5) — so
+    // the chain must be built in order *within* the era. Two requirement kinds, one evaluator.
+    requires: [
+      REQUIRES_VILLAGE,
+      { kind: 'resourceAmount', resourceId: PLANKS, min: WORKSHOP_UNLOCK_PLANKS },
+    ],
   },
   {
     id: TOWN_HALL,
@@ -207,8 +250,12 @@ export const buildings: ReadonlyArray<BuildingDef> = [
     // stack additively within the market modifier type and compose through the D4 stack.
     // [tuning] radius 3 / +25% — clearly better than the Market, worth the Tools.
     components: [{ kind: 'service_aura', radius: 3, percent: 0.25 }],
-    // Opens once Tools exist (R5) — the end of the chain unlocks the thing you built it for.
-    requires: [{ kind: 'resourceAmount', resourceId: TOOLS, min: TOWN_HALL_UNLOCK_TOOLS }],
+    // Village-revealed, still gated on Tools existing (R5) — the end of the chain unlocks the
+    // thing you built the chain for.
+    requires: [
+      REQUIRES_VILLAGE,
+      { kind: 'resourceAmount', resourceId: TOOLS, min: TOWN_HALL_UNLOCK_TOOLS },
+    ],
   },
   {
     id: RESEARCH_LAB,
@@ -228,9 +275,15 @@ export const buildings: ReadonlyArray<BuildingDef> = [
       },
       { kind: 'workforce', capacity: WORKER_SLOTS },
     ],
-    // Reachable without any tech (a resourceAmount gate) — the bootstrap that starts RP flowing
-    // before the tree can be touched. No deadlock: you research *after* the Lab produces RP.
-    requires: [{ kind: 'resourceAmount', resourceId: TOOLS, min: RESEARCH_LAB_UNLOCK_TOOLS }],
+    // Town-era zoning (D27): a Lab beside the Workshop that supplies its Tools runs better;
+    // Houses beside it are merely noisy neighbours, a milder penalty than heavy industry's.
+    neighborBonuses: [zoning(WORKSHOP, SUPPLY_PROXIMITY), zoning(HOUSE, NUISANCE_PER_HOUSE / 2)],
+    // Research is the Town's reveal (M10) — and still wants Tools in hand, so RP starts flowing
+    // as soon as the era arrives. No deadlock: you research *after* the Lab produces RP.
+    requires: [
+      REQUIRES_TOWN,
+      { kind: 'resourceAmount', resourceId: TOOLS, min: RESEARCH_LAB_UNLOCK_TOOLS },
+    ],
   },
   {
     id: FOUNDRY,
@@ -254,6 +307,13 @@ export const buildings: ReadonlyArray<BuildingDef> = [
     ],
     // Like the Workshop it wants the rock region (D11 reused).
     adjacencyBonuses: [{ terrain: ROCK, percentPerTile: 0.1 }],
+    // Town-era zoning (D27): the heaviest industry in the game — the strongest supply pull and
+    // the strongest nuisance, so siting the Foundry is the sharpest layout decision available.
+    neighborBonuses: [
+      zoning(SAWMILL, SUPPLY_PROXIMITY),
+      zoning(QUARRY, SUPPLY_PROXIMITY),
+      zoning(HOUSE, NUISANCE_PER_HOUSE),
+    ],
     // Gated behind a technology (M9, D16 extension): the tech tree's `techUnlocked` requirement
     // is the exact same generic predicate as every other gate — the tech tree *reuses* the
     // unlock system rather than replacing it. This building is the effect of the

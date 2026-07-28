@@ -15,6 +15,7 @@ export {
 } from './placement'
 export { adjacencyModifiers, countAdjacentTerrain, ADJACENCY_MODIFIER_TYPE } from './adjacency'
 export { marketModifiers, serviceAuraOf, MARKET_MODIFIER_TYPE } from './market'
+export { zoningModifiers, ZONING_MODIFIER_TYPE } from './zoning'
 export { generateMap, terrainAt, BOARD_WIDTH, BOARD_HEIGHT } from './mapGen'
 export {
   EXPANSION_STEP,

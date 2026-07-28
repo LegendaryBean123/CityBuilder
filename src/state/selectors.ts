@@ -26,6 +26,7 @@ import {
 } from '../systems/citizens/citizens'
 import { isBuildingUnlocked, unmetRequirements } from '../systems/unlocks/unlocks'
 import { techTreeView, type TechNodeView } from '../systems/tech'
+import { eraAvailability, eraProgressView, type EraProgressView } from '../systems/eras'
 import { canExpandLand, isBoardMaxed, landExpansionCost } from '../systems/placement/land'
 import { nextHint } from '../systems/advisor/advisor'
 import { onboardingStep, type OnboardingStep } from '../systems/onboarding/onboarding'
@@ -139,19 +140,72 @@ export const selectUnmetRequirementsText =
   (s: GameStoreState): string =>
     unmetRequirements(defId, s.game.world.city, registry).join(' · ')
 
+// ── Object-returning selectors: the memo they must go through ────────────────
+
+/**
+ * One-slot memo keyed on the city reference — sound because state updates immutably with
+ * structural sharing (D2), so an unchanged city *is* the same object.
+ *
+ * Required, not an optimisation: zustand v5 reads through React's `useSyncExternalStore`,
+ * which calls the selector as `getSnapshot` and compares by `Object.is`. A selector that
+ * builds a **fresh object/array every call** therefore never converges — React re-renders
+ * until it throws "Maximum update depth exceeded", blanking the screen. Primitive- and
+ * branch-returning selectors (the rest of this file) are inherently safe; object-returning
+ * ones must go through here.
+ */
+function memoOnCity<T>(compute: (city: CityState) => T): (s: GameStoreState) => T {
+  let lastCity: CityState | undefined
+  let lastResult: T
+  return (s) => {
+    const city = s.game.world.city
+    if (city !== lastCity) {
+      lastCity = city
+      lastResult = compute(city)
+    }
+    return lastResult
+  }
+}
+
 // ── Technology tree (M9) ─────────────────────────────────────────────────────
 
 /**
- * The whole tech tree as per-node view models (status/cost/prereqs/effect). Recomputes each
- * store update — the panel it feeds is only mounted while open, so this is off the hot path
- * (the HUD/board use narrow primitive selectors). The one sanctioned read of tech state.
+ * The whole tech tree as per-node view models (status/cost/prereqs/effect). Recomputes once
+ * per store update — the panel it feeds is only mounted while open, so this is off the hot
+ * path (the HUD/board use narrow primitive selectors). The one sanctioned read of tech state.
  */
-export const selectTechTree = (s: GameStoreState): TechNodeView[] =>
-  techTreeView(s.game.world.city, registry)
+export const selectTechTree: (s: GameStoreState) => readonly TechNodeView[] = memoOnCity((city) =>
+  techTreeView(city, registry),
+)
 
-/** Whether any tech node is researchable right now — drives a "research available" badge. */
+/**
+ * Whether any tech node is researchable right now — drives a "research available" badge.
+ * Rides the memoised view (this one *is* on the hot path: the toggle renders every tick).
+ */
 export const selectHasResearchAvailable = (s: GameStoreState): boolean =>
-  techTreeView(s.game.world.city, registry).some((n) => n.availability === 'available')
+  selectTechTree(s).some((n) => n.availability === 'available')
+
+// ── Eras (M10) ───────────────────────────────────────────────────────────────
+
+/** The current era's display name — a primitive, so the HUD chip re-renders only on an advance. */
+export const selectEraName = (s: GameStoreState): string =>
+  registry.findEra(s.game.world.city.era.currentId)?.name ?? ''
+
+/**
+ * Whether the Advancement Project can be commissioned right now — drives the "ready to advance"
+ * affordance. A primitive, and on the hot path (the button renders every tick), so it is a direct
+ * availability read rather than a slice of the full view model.
+ */
+export const selectCanAdvanceEra = (s: GameStoreState): boolean =>
+  eraAvailability(s.game.world.city, registry) === 'available'
+
+/**
+ * The full era progress view (current era, next era, cost, condition checklist). Object-returning,
+ * so it goes through the city memo — see `memoOnCity`. Feeds a panel that is only mounted while
+ * open, so recomputing once per store update is off the hot path.
+ */
+export const selectEraProgress: (s: GameStoreState) => EraProgressView = memoOnCity((city) =>
+  eraProgressView(city, registry),
+)
 
 /** Whether the player can expand the board right now (not maxed and affordable). */
 export const selectCanExpandLand = (s: GameStoreState): boolean => canExpandLand(s.game.world.city)

@@ -14,6 +14,7 @@ import {
   STONE,
   PLANKS,
   TOOLS,
+  VILLAGE,
 } from './index'
 import { createRegistry } from '../engine/registry/registry'
 
@@ -85,13 +86,17 @@ describe('shipped content', () => {
     expect(inputIds).toContain(STONE)
     expect(wsRecipe?.kind === 'producer' && wsRecipe.outputs[0].resourceId).toBe(TOOLS)
 
-    // The chain gates itself, in order, via the D16 Requirement vocabulary (no new evaluator):
-    // Sawmill on a building count, Workshop on Planks existing, Town Hall on Tools existing.
-    expect(reg.getBuilding(SAWMILL).requires).toEqual([{ kind: 'buildingCount', min: 4 }])
+    // The chain gates itself via the D16 Requirement vocabulary (no new evaluator), now on two
+    // axes (M10): the *era* reveals the refining tier at once, and resourceAmount gates still
+    // force the chain to be built in order within it — Workshop after Planks exist, Town Hall
+    // after Tools do. Two requirement kinds side by side on one def, one generic evaluator.
+    expect(reg.getBuilding(SAWMILL).requires).toEqual([{ kind: 'eraAtLeast', eraId: VILLAGE }])
     expect(reg.getBuilding(WORKSHOP).requires).toEqual([
+      { kind: 'eraAtLeast', eraId: VILLAGE },
       { kind: 'resourceAmount', resourceId: PLANKS, min: 10 },
     ])
     expect(reg.getBuilding(TOWN_HALL).requires).toEqual([
+      { kind: 'eraAtLeast', eraId: VILLAGE },
       { kind: 'resourceAmount', resourceId: TOOLS, min: 5 },
     ])
     // The Town Hall is a higher-tier building bought with the refined good it descends from.

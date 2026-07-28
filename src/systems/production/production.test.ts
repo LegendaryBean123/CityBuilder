@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { emptyStats } from '../stats'
-import { emptyResearch } from '../tech'
+import { makeCity } from '../../test/city'
 import { productionRates, resolveProduction } from './production'
 import { buildRegistry, LUMBER_CAMP, WOOD } from '../../content'
 import { createSpatialService } from '../../engine/spatial/spatialService'
@@ -12,24 +11,19 @@ const spatial = createSpatialService()
 // An all-grass strip so camps run at base rate (no forest adjacency): camp i sits
 // at (i, 0). Camps are fully staffed (workforce cap 2) so these tests isolate base
 // production; staffing scaling has its own suite. Tests here assert base production.
-const cityWithCamps = (n: number, woodCap = 1000): CityState => ({
-  map: { width: 8, height: 1, tiles: Array<string>(8).fill('grass') },
-  resources: { [WOOD]: { amount: 0, cap: woodCap } },
-  entities: Array.from({ length: n }, (_, i) => ({
-    id: `e${i + 1}`,
-    defId: LUMBER_CAMP,
-    position: { x: i, y: 0 },
-    workers: 2,
-  })),
-  inventory: {},
-  population: n * 2,
-  growth: 0,
-  nextEntityId: n + 1,
-  undo: [],
-  rng: { seed: 1, cursor: 0 },
-  research: emptyResearch(),
-  stats: emptyStats(),
-})
+const cityWithCamps = (n: number, woodCap = 1000): CityState =>
+  makeCity({
+    map: { width: 8, height: 1, tiles: Array<string>(8).fill('grass') },
+    resources: { [WOOD]: { amount: 0, cap: woodCap } },
+    entities: Array.from({ length: n }, (_, i) => ({
+      id: `e${i + 1}`,
+      defId: LUMBER_CAMP,
+      position: { x: i, y: 0 },
+      workers: 2,
+    })),
+    population: n * 2,
+    nextEntityId: n + 1,
+  })
 
 describe('production', () => {
   it('a single Lumber Camp produces 1 Wood per second at base rate', () => {
