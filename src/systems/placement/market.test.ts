@@ -4,8 +4,7 @@
 // stack, and (c) stacks additively within its own type — exactly like adjacency.
 
 import { describe, it, expect } from 'vitest'
-import { emptyStats } from '../stats'
-import { emptyResearch } from '../tech'
+import { makeCity } from '../../test/city'
 import { marketModifiers, MARKET_MODIFIER_TYPE } from './market'
 import { ADJACENCY_MODIFIER_TYPE } from './adjacency'
 import { STAFFING_MODIFIER_TYPE } from '../citizens/staffing'
@@ -18,19 +17,13 @@ const registry = buildRegistry()
 
 // A generous all-grass board so placement is unconstrained; tests set positions.
 function grassCity(entities: EntityState[], width = 6, height = 6): CityState {
-  return {
+  return makeCity({
     map: { width, height, tiles: new Array<string>(width * height).fill(GRASS) },
     resources: { [WOOD]: { amount: 0, cap: 1000 } },
     entities,
-    inventory: {},
     population: 10,
-    growth: 0,
     nextEntityId: entities.length + 1,
-    undo: [],
-    rng: { seed: 1, cursor: 0 },
-    research: emptyResearch(),
-    stats: emptyStats(),
-  }
+  })
 }
 
 const camp = (id: string, x: number, y: number, workers = 2): EntityState => ({

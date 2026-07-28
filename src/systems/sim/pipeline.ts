@@ -29,6 +29,7 @@ import { STARTING_POPULATION, assignWorker, unassignWorker } from '../citizens/c
 import { resolvePopulation } from '../citizens/population'
 import { emptyStats, accrueStats } from '../stats'
 import { emptyResearch, researchTech } from '../tech'
+import { advanceEra, startingEra } from '../eras'
 
 // [tuning] Manual tap yield (MVP: +1 Wood, no cooldown → ~25 taps to first build).
 export const GATHER_AMOUNT = 1
@@ -60,6 +61,8 @@ export function createInitialCity(registry: ContentRegistry, seed: number): City
     rng,
     // Nothing researched yet (M9); the research intent fills this as the player spends RP.
     research: emptyResearch(),
+    // The run opens on the first rung of the era ladder (M10); the advance-era intent climbs it.
+    era: startingEra(registry),
     // Per-run statistics start empty (M8); the stats tick step fills them as play proceeds.
     stats: emptyStats(),
   }
@@ -216,6 +219,16 @@ function applyIntent(
       // test drive the exact same code path. A failed transaction is a silent no-op.
       const { city: next, ok } = researchTech(city, intent.techId, registry)
       if (ok) emit({ type: 'techUnlocked', techId: intent.techId })
+      return next
+    }
+    case 'advanceEra': {
+      // The Advancement Project (M10): a deterministic transaction over CityState, applied like
+      // every other intent — so live play, offline replay, and the determinism test drive one
+      // code path. A gate that isn't satisfied is a silent no-op, never a throw.
+      const { city: next, ok, fromEraId, toEraId } = advanceEra(city, registry)
+      if (ok && fromEraId !== undefined && toEraId !== undefined) {
+        emit({ type: 'eraAdvanced', fromEraId, toEraId })
+      }
       return next
     }
     default: {

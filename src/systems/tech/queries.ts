@@ -30,7 +30,7 @@ export interface TechNodeView {
 export function techTreeView(city: CityState, registry: ContentRegistry): TechNodeView[] {
   return registry.allTech().map((def) => {
     const unmet = (def.requires ?? [])
-      .filter((r) => !meetsRequirement(r, city))
+      .filter((r) => !meetsRequirement(r, city, registry))
       .map((r) => describeRequirement(r, registry))
     const prereqTechIds = (def.requires ?? [])
       .filter((r): r is { kind: 'techUnlocked'; techId: string } => r.kind === 'techUnlocked')

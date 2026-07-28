@@ -34,8 +34,10 @@ function cityWith(buildingCount: number, population: number): CityState {
 
 describe('generic requirement evaluator (the M9-reusable primitive)', () => {
   it('buildingCount: satisfied once enough buildings are placed', () => {
-    expect(meetsRequirement({ kind: 'buildingCount', min: 3 }, cityWith(2, 0))).toBe(false)
-    expect(meetsRequirement({ kind: 'buildingCount', min: 3 }, cityWith(3, 0))).toBe(true)
+    expect(meetsRequirement({ kind: 'buildingCount', min: 3 }, cityWith(2, 0), registry)).toBe(
+      false,
+    )
+    expect(meetsRequirement({ kind: 'buildingCount', min: 3 }, cityWith(3, 0), registry)).toBe(true)
   })
 
   it('buildingCount with a defId counts only that building', () => {
@@ -44,15 +46,17 @@ describe('generic requirement evaluator (the M9-reusable primitive)', () => {
       ...base,
       entities: [entity('a', LUMBER_CAMP), entity('b', FARM), entity('c', FARM)],
     }
-    expect(meetsRequirement({ kind: 'buildingCount', min: 2, defId: FARM }, mixed)).toBe(true)
-    expect(meetsRequirement({ kind: 'buildingCount', min: 2, defId: LUMBER_CAMP }, mixed)).toBe(
-      false,
+    expect(meetsRequirement({ kind: 'buildingCount', min: 2, defId: FARM }, mixed, registry)).toBe(
+      true,
     )
+    expect(
+      meetsRequirement({ kind: 'buildingCount', min: 2, defId: LUMBER_CAMP }, mixed, registry),
+    ).toBe(false)
   })
 
   it('population: satisfied at or above the threshold', () => {
-    expect(meetsRequirement({ kind: 'population', min: 8 }, cityWith(0, 7))).toBe(false)
-    expect(meetsRequirement({ kind: 'population', min: 8 }, cityWith(0, 8))).toBe(true)
+    expect(meetsRequirement({ kind: 'population', min: 8 }, cityWith(0, 7), registry)).toBe(false)
+    expect(meetsRequirement({ kind: 'population', min: 8 }, cityWith(0, 8), registry)).toBe(true)
   })
 
   it('resourceAmount: reads the live ledger', () => {
@@ -61,13 +65,17 @@ describe('generic requirement evaluator (the M9-reusable primitive)', () => {
       ...base,
       resources: { ...base.resources, [WOOD]: { amount: 50, cap: 100 } },
     }
-    expect(meetsRequirement({ kind: 'resourceAmount', resourceId: WOOD, min: 100 }, c)).toBe(false)
-    expect(meetsRequirement({ kind: 'resourceAmount', resourceId: WOOD, min: 50 }, c)).toBe(true)
+    expect(
+      meetsRequirement({ kind: 'resourceAmount', resourceId: WOOD, min: 100 }, c, registry),
+    ).toBe(false)
+    expect(
+      meetsRequirement({ kind: 'resourceAmount', resourceId: WOOD, min: 50 }, c, registry),
+    ).toBe(true)
   })
 
   it('meetsAll: empty requirements are always satisfied (no gate → always unlocked)', () => {
-    expect(meetsAll(undefined, cityWith(0, 0))).toBe(true)
-    expect(meetsAll([], cityWith(0, 0))).toBe(true)
+    expect(meetsAll(undefined, cityWith(0, 0), registry)).toBe(true)
+    expect(meetsAll([], cityWith(0, 0), registry)).toBe(true)
   })
 })
 

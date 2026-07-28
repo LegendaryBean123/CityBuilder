@@ -22,7 +22,7 @@ import {
 } from '../../content'
 import { createSpatialService } from '../../engine/spatial/spatialService'
 import { entityProduction } from '../production/production'
-import { emptyStats } from '../stats'
+import { makeCity as baseCity } from '../../test/city'
 import { techModifiers, TECH_MODIFIER_TYPE } from './techModifiers'
 import type { CityState, EntityState } from '../../types/state'
 
@@ -34,19 +34,14 @@ function makeCity(entities: EntityState[], unlocked: string[]): CityState {
   const ledger = Object.fromEntries(
     [WOOD, FOOD, STONE, PLANKS, TOOLS, RESEARCH].map((id) => [id, { amount: 100, cap: 1000 }]),
   )
-  return {
+  return baseCity({
     map: { width: 3, height: 1, tiles: ['grass', 'grass', 'grass'] },
     resources: ledger,
     entities,
-    inventory: {},
     population: 10,
-    growth: 0,
     nextEntityId: entities.length + 1,
-    undo: [],
-    rng: { seed: 1, cursor: 0 },
     research: { unlocked },
-    stats: emptyStats(),
-  }
+  })
 }
 
 const entity = (defId: string, workers: number): EntityState => ({

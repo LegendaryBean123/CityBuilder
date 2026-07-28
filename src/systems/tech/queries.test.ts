@@ -8,6 +8,7 @@ import {
   IMPROVED_TOOLS,
   MECHANIZATION,
   SCIENTIFIC_METHOD,
+  TOWN,
 } from '../../content'
 import { createInitialCity } from '../sim/pipeline'
 import { techTreeView, unlockedTechIds, techDepth, techDepthInBranch } from './queries'
@@ -15,10 +16,12 @@ import type { CityState } from '../../types/state'
 
 const registry = buildRegistry()
 
+/** A city in the Town — the era that reveals research (M10) — with `rp` banked. */
 function city(rp: number, unlocked: string[] = []): CityState {
   const c = createInitialCity(registry, 1)
   return {
     ...c,
+    era: { currentId: TOWN },
     resources: { ...c.resources, [RESEARCH]: { amount: rp, cap: 100_000 } },
     research: { unlocked },
   }

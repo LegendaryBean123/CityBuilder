@@ -78,6 +78,18 @@ export interface ResearchState {
 }
 
 /**
+ * Era progress (M10, D26) — the macro progression tier this run has reached. Lives in CityState
+ * because it is prestige-resettable (TDD §3.10/§6.8), and is deliberately *just an id*: the era's
+ * order, name, gate, and everything it reveals are content (an `EraDef`), so the saved state
+ * carries a pointer, never a copy (§6 "no model embeds another's full data"). Sticky and
+ * monotonic — nothing in the sim ever moves an era backwards.
+ */
+export interface EraState {
+  /** Id of the current era. Resolves to an `EraDef`; an unresolvable id hydrates to the start. */
+  readonly currentId: string
+}
+
+/**
  * One reversible spatial action (D5). Stored as the data needed to *invert* the op
  * — undo pops the newest and applies its inverse. Spatial-only: the economy keeps
  * ticking and is never rolled back. Plain serializable data (part of city state).
@@ -127,6 +139,12 @@ export interface CityState {
    * Prestige-resettable (part of CityState), tolerant-defaulted on load for pre-M9 saves.
    */
   readonly research: ResearchState
+  /**
+   * The era this run has reached (M10) — the macro progression lens. Read by the `eraAtLeast`
+   * requirement (which reveals buildings, technologies, and zoning rules) and written only by
+   * the advance-era intent. Tolerant-defaulted to the starting era for pre-M10 saves.
+   */
+  readonly era: EraState
   /**
    * Per-run statistics aggregate (M8, D3) — production totals, peaks, timing for *this* run.
    * Written only by the read-only stats tick step, never read by any other system, so it can

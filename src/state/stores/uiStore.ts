@@ -22,12 +22,25 @@ export interface UiStoreState {
   readonly onboardingDismissed: boolean
   /** Whether the research tree panel is open (M9). Ephemeral view state — never saved. */
   readonly techPanelOpen: boolean
+  /** Whether the era / Advancement Project panel is open (M10). Ephemeral — never saved. */
+  readonly eraPanelOpen: boolean
+  /**
+   * The era just entered, held for a celebratory banner until dismissed (M10). Ephemeral: the
+   * *fact* of the era lives in `gameStore`; this is only the notification about it, so a reload
+   * doesn't re-congratulate the player and the banner never becomes save state.
+   */
+  readonly eraAdvancedTo: string | null
   readonly mode: BoardMode
   showWelcomeBack: (summary: OfflineSummary) => void
   dismissWelcomeBack: () => void
   dismissOnboarding: () => void
   /** Open/close the research tree panel (M9). */
   toggleTechPanel: () => void
+  /** Open/close the era panel (M10). */
+  toggleEraPanel: () => void
+  /** Announce an era transition (called by the event-bus subscriber), and dismiss it. */
+  showEraAdvanced: (eraName: string) => void
+  dismissEraAdvanced: () => void
   selectEntity: (entityId: string | null) => void
   /** Open/close a resource breakdown; tapping the open one again closes it (toggle). */
   selectResource: (resourceId: string | null) => void
@@ -44,6 +57,8 @@ const INITIAL_UI = {
   selectedResourceId: null,
   onboardingDismissed: false,
   techPanelOpen: false,
+  eraPanelOpen: false,
+  eraAdvancedTo: null,
   mode: { kind: 'idle' },
 } as const
 
@@ -53,6 +68,9 @@ export const useUiStore = create<UiStoreState>((set) => ({
   dismissWelcomeBack: () => set({ welcomeBack: null }),
   dismissOnboarding: () => set({ onboardingDismissed: true }),
   toggleTechPanel: () => set((s) => ({ techPanelOpen: !s.techPanelOpen })),
+  toggleEraPanel: () => set((s) => ({ eraPanelOpen: !s.eraPanelOpen })),
+  showEraAdvanced: (eraName) => set({ eraAdvancedTo: eraName }),
+  dismissEraAdvanced: () => set({ eraAdvancedTo: null }),
   // Selecting an entity leaves any arm-to-place mode (mutually exclusive) and closes
   // any open resource breakdown (one inspection focus at a time).
   selectEntity: (entityId) =>

@@ -38,12 +38,19 @@ import {
   selectResourceRate,
   selectTechTree,
   selectHasResearchAvailable,
+  selectCanAdvanceEra,
+  selectEraName,
+  selectEraProgress,
   selectUndoDepth,
   selectUnmetRequirementsText,
 } from '../state/selectors'
 import { useGameStore } from '../state/stores/gameStore'
 import { useUiStore } from '../state/stores/uiStore'
-import { ADJACENCY_MODIFIER_TYPE, MARKET_MODIFIER_TYPE } from '../systems/placement'
+import {
+  ADJACENCY_MODIFIER_TYPE,
+  MARKET_MODIFIER_TYPE,
+  ZONING_MODIFIER_TYPE,
+} from '../systems/placement'
 import { STAFFING_MODIFIER_TYPE } from '../systems/citizens/staffing'
 import { ActionButton } from '../ui/components/ActionButton'
 import { BoardGrid, type BoardTileView } from '../ui/components/BoardGrid'
@@ -54,6 +61,7 @@ import { Onboarding } from '../ui/components/Onboarding'
 import { ResourceBreakdown } from '../ui/components/ResourceBreakdown'
 import { SessionMetrics } from '../ui/components/SessionMetrics'
 import { TechTree } from '../ui/components/TechTree'
+import { EraPanel } from '../ui/components/EraPanel'
 import { useSessionMetrics } from '../state/sessionMetrics'
 import { ResourceReadout } from '../ui/components/ResourceReadout'
 import {
@@ -112,15 +120,29 @@ function SessionMetricsFooter() {
   )
 }
 
-// The two spatial-bonus types (M4): terrain adjacency (D11) + the Market radius aura
-// (D14). Both are "where it sits" bonuses, summed for the ghost/panel location label.
-const LOCATION_BONUS_TYPES: readonly string[] = [ADJACENCY_MODIFIER_TYPE, MARKET_MODIFIER_TYPE]
+// The three spatial-bonus types: terrain adjacency (M2/D11), the Market radius aura (M4/D14),
+// and neighbour zoning (M10/D27). All are "where it sits" effects, summed for the ghost/panel
+// location label — so the placement preview shows the *net* consequence of a tile, including a
+// zoning penalty. Without zoning here, a player would hover a tile beside a House, see "+30%",
+// place, and only then discover the nuisance: the preview must not lie about the board.
+const LOCATION_BONUS_TYPES: readonly string[] = [
+  ADJACENCY_MODIFIER_TYPE,
+  MARKET_MODIFIER_TYPE,
+  ZONING_MODIFIER_TYPE,
+]
 
-/** Sum of location-% modifiers (terrain + market) on an output — the "+40%" ghost/panel label. */
+/** Net location-% on an output — the "+40%" / "−15%" ghost/panel label. */
 function locationBonusPercent(modifiers: readonly { type: string; value: number }[]): number {
   return modifiers
     .filter((m) => LOCATION_BONUS_TYPES.includes(m.type))
     .reduce((sum, m) => sum + m.value, 0)
+}
+
+/** Signed percent label for the placement ghost ("+40%" / "−15%"), or nothing when neutral. */
+function locationLabel(modifiers: readonly { type: string; value: number }[]): string | undefined {
+  const pct = locationBonusPercent(modifiers)
+  if (Math.abs(pct) < 0.005) return undefined
+  return `${pct > 0 ? '+' : '−'}${Math.round(Math.abs(pct) * 100)}%`
 }
 
 /** One HUD resource tile — its own primitive subscriptions, so only it re-renders.
@@ -207,6 +229,37 @@ function ResearchToggleButton() {
   )
 }
 
+/** The era toggle (M10): opens the Advancement Project panel; a dot flags a ready advance. */
+function EraToggleButton() {
+  const toggle = useUiStore((s) => s.toggleEraPanel)
+  const open = useUiStore((s) => s.eraPanelOpen)
+  const eraName = useGameStore(selectEraName)
+  const canAdvance = useGameStore(selectCanAdvanceEra)
+  return (
+    <ActionButton
+      label={`${eraName}${open ? ' ▾' : ''}${canAdvance ? ' •' : ''}`}
+      variant="secondary"
+      onClick={toggle}
+    />
+  )
+}
+
+/** Smart wrapper: subscribes to the era progress view and dispatches the advance intent (M10). */
+function EraProjectPanel() {
+  const era = useGameStore(selectEraProgress)
+  const canAdvance = useGameStore(selectCanAdvanceEra)
+  const close = useUiStore((s) => s.toggleEraPanel)
+  return (
+    <EraPanel
+      era={era}
+      canAdvance={canAdvance}
+      formatCost={formatCost}
+      onAdvance={() => dispatchIntent({ type: 'advanceEra' })}
+      onClose={close}
+    />
+  )
+}
+
 /** Smart wrapper: subscribes to the tech view + RP and dispatches the research intent (M9). */
 function ResearchPanel() {
   const nodes = useGameStore(selectTechTree)
@@ -272,6 +325,9 @@ export function GameScreen() {
   const selectedResourceId = useUiStore((s) => s.selectedResourceId)
   const selectResource = useUiStore((s) => s.selectResource)
   const techPanelOpen = useUiStore((s) => s.techPanelOpen)
+  const eraPanelOpen = useUiStore((s) => s.eraPanelOpen)
+  const eraAdvancedTo = useUiStore((s) => s.eraAdvancedTo)
+  const dismissEraAdvanced = useUiStore((s) => s.dismissEraAdvanced)
 
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null)
 
@@ -289,23 +345,20 @@ export function GameScreen() {
   // (place/move/remove, staffing, inventory, population) and never forces a per-tick
   // re-render. Resource *amounts* drift between those events, which is fine: forecasts
   // assume availability (like the full-staffing preview), and rates don't depend on amounts.
-  const boardCity = useMemo<CityState>(() => {
-    const { resources, growth, nextEntityId, undo, rng, stats, research } =
-      useGameStore.getState().game.world.city
-    return {
+  const boardCity = useMemo<CityState>(
+    // Spread the live city and override only the branches this screen rendered with, rather than
+    // re-listing every field: an additive state slice (M8's stats, M9's research, M10's era) then
+    // flows through untouched instead of forcing an edit here — the UI has no business enumerating
+    // the sim's bookkeeping.
+    () => ({
+      ...useGameStore.getState().game.world.city,
       map,
       entities,
       inventory,
       population,
-      resources,
-      growth,
-      nextEntityId,
-      undo,
-      rng,
-      stats,
-      research,
-    }
-  }, [map, entities, inventory, population])
+    }),
+    [map, entities, inventory, population],
+  )
 
   // Resource breakdown for the tapped HUD tile (M6 legibility): per-building
   // contributions + consumption, from the same snapshot — recomputes only when a rate
@@ -343,13 +396,11 @@ export function GameScreen() {
   if (hover && mode.kind === 'placing') {
     const p = placementPreview(boardCity, mode.defId, hover.x, hover.y)
     previewValid = p.placeability.ok
-    const pct = locationBonusPercent(p.forecast[0]?.modifiers ?? [])
-    previewLabel = pct > 0 ? `+${Math.round(pct * 100)}%` : undefined
+    previewLabel = locationLabel(p.forecast[0]?.modifiers ?? [])
   } else if (hover && mode.kind === 'moving') {
     const p = movePreview(boardCity, mode.entityId, hover.x, hover.y)
     previewValid = p.placeability.ok
-    const pct = locationBonusPercent(p.forecast[0]?.modifiers ?? [])
-    previewLabel = pct > 0 ? `+${Math.round(pct * 100)}%` : undefined
+    previewLabel = locationLabel(p.forecast[0]?.modifiers ?? [])
   }
 
   const handleTileClick = (x: number, y: number): void => {
@@ -414,7 +465,12 @@ export function GameScreen() {
               ? 'market'
               : m.type === STAFFING_MODIFIER_TYPE
                 ? 'staffing'
-                : (m.source ?? 'adjacency'),
+                : // A zoning modifier's `source` is the *neighbouring* def id (M10), so it reads
+                  // as "beside House" rather than a bare terrain-style label — naming the cause
+                  // is the whole point of the breakdown when the number went *down*.
+                  m.type === ZONING_MODIFIER_TYPE
+                  ? `beside ${buildingName(m.source ?? '')}`
+                  : (m.source ?? 'adjacency'),
           percent: m.value,
         })),
     })) ?? []
@@ -485,6 +541,26 @@ export function GameScreen() {
         <Onboarding step={onboardingStepId} onSkip={dismissOnboarding} />
       )}
 
+      {/* The era-advance beat (M10): driven entirely by the `eraAdvanced` event through a
+          read-only bus subscriber, so the celebration is presentation and the progression is
+          state — the banner can be dismissed, ignored, or deleted without touching the sim. */}
+      {eraAdvancedTo && (
+        <div className="flex items-start justify-between gap-3 rounded-lg bg-amber-500/15 px-4 py-3 text-sm text-amber-200 ring-1 ring-amber-500/30">
+          <span>
+            🏛️ A new era begins: <strong>{eraAdvancedTo}</strong>. New buildings are available — and
+            the board scores differently now, so it&apos;s worth a fresh look at your layout.
+          </span>
+          <button
+            type="button"
+            onClick={dismissEraAdvanced}
+            className="text-amber-400 hover:text-amber-200"
+            aria-label="Dismiss era notice"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {welcomeBack && welcomeBack.ticks > 0 && welcomeBackView && (
         <div className="flex items-start justify-between gap-3 rounded-lg bg-emerald-500/15 px-4 py-3 text-sm text-emerald-300 ring-1 ring-emerald-500/30">
           <div className="flex flex-col gap-1">
@@ -543,6 +619,7 @@ export function GameScreen() {
       <div className="flex flex-wrap gap-3">
         <ActionButton label="Gather Wood (+1)" onClick={() => dispatchIntent({ type: 'tap' })} />
         <ExpandLandButton />
+        <EraToggleButton />
         <ResearchToggleButton />
         <ActionButton
           label={`Undo${undoDepth > 0 ? ` (${undoDepth})` : ''}`}
@@ -555,6 +632,7 @@ export function GameScreen() {
         />
       </div>
 
+      {eraPanelOpen && <EraProjectPanel />}
       {techPanelOpen && <ResearchPanel />}
 
       <div className="flex flex-wrap gap-3">

@@ -8,6 +8,7 @@
 import type { CityState } from '../../types/state'
 import type { ContentRegistry } from '../../engine/registry/registry'
 import { canAfford, spend } from '../economy/economy'
+import { meetsAll } from '../unlocks/unlocks'
 
 export interface BuyResult {
   readonly city: CityState
@@ -16,13 +17,21 @@ export interface BuyResult {
 }
 
 /**
- * Attempt to buy `defId`. Validates the def exists and is affordable; on success
- * debits the cost and adds one copy to inventory (to be placed later). On failure
- * returns the city unchanged and a null defId.
+ * Attempt to buy `defId`. Validates the def exists, that its data-driven unlock requirements are
+ * met, and that it is affordable; on success debits the cost and adds one copy to inventory (to
+ * be placed later). On failure returns the city unchanged and a null defId.
+ *
+ * The unlock check moved *into the sim* in M10 (it had been enforced only by the UI hiding the
+ * buy button since M4). That gap was harmless while every gate was a soft milestone cadence, but
+ * era gates are a progression contract: content revealed by reaching an era must be genuinely
+ * unreachable before it, or the gate is decoration. Validating in the transaction also keeps the
+ * intent API honest — a dispatched intent, a replayed log, and a UI click all obey the same
+ * rules, which is exactly what §5.6 means by "intents are validated and applied by systems".
  */
 export function buyBuilding(city: CityState, defId: string, registry: ContentRegistry): BuyResult {
   const def = registry.findBuilding(defId)
   if (!def) return { city, defId: null }
+  if (!meetsAll(def.requires, city, registry)) return { city, defId: null }
   if (!canAfford(city, def.cost)) return { city, defId: null }
 
   const debited = spend(city, def.cost)

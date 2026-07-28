@@ -111,6 +111,23 @@ export interface TechUnlockedEvent {
   readonly techId: string
 }
 
+/**
+ * The city advanced to a new era (M10) — the milestone's canonical progression signal, and the
+ * single highest-value event in the vocabulary (TDD §3.10: "a high-value event many systems and
+ * the UI listen to"). It is a *notification*, not a mechanism: the era transition itself is the
+ * state change, and every reveal (buildings, technologies, zoning rules) is a derived
+ * `eraAtLeast` read — so nothing breaks if a subscriber is absent, and a new reaction (a
+ * celebratory banner, an achievement, an era-scoped threat arming in M14) is added by
+ * subscribing, never by editing the era system. Read-only like every event (D7).
+ */
+export interface EraAdvancedEvent {
+  readonly type: 'eraAdvanced'
+  /** The era left behind. */
+  readonly fromEraId: string
+  /** The era now in force — what `eraAtLeast` gates will compare against from here. */
+  readonly toEraId: string
+}
+
 export type SimEvent =
   | ResourceProducedEvent
   | ResourceConsumedEvent
@@ -123,4 +140,5 @@ export type SimEvent =
   | PopulationChangedEvent
   | LandExpandedEvent
   | TechUnlockedEvent
+  | EraAdvancedEvent
   | TickEvent

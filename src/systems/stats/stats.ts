@@ -108,6 +108,7 @@ export function accrueEvents(
   prev: StatAggregates,
   events: readonly SimEvent[],
   dt: number,
+  eraId?: string,
 ): StatAggregates {
   const isTick = dt > 0
   if (!isTick && events.length === 0) return prev
@@ -160,6 +161,11 @@ export function accrueEvents(
       case 'techUnlocked':
         techsResearched += 1
         break
+      case 'eraAdvanced':
+        // The era transition itself needs no counter: `eraTicks` below already records how long
+        // the run spent in each era, and the *current* era is state, not a statistic. The case
+        // exists so the exhaustiveness guard keeps proving every event kind was considered.
+        break
       case 'tick':
         // Heartbeat: the whole-tick *count* comes from dt, but the carried population is the
         // peak-population source (an event, so peak is right even with no births/deaths).
@@ -193,9 +199,14 @@ export function accrueEvents(
       population: peakPopulation,
       producedPerTick: Math.max(prev.peaks.producedPerTick, producedThisTick),
     },
-    // Era timing seam (D3): no era in state yet (M10), so nothing to attribute. Carried
-    // through untouched; the day an era id lands, add its increment here.
-    eraTicks: prev.eraTicks,
+    // Era timing (D3's reserved seam, filled by M10): attribute this whole tick to the era in
+    // force. Only real (dt > 0) ticks count, so intent-only dispatches don't inflate the figure,
+    // and the record stays sparse (an era with no time is simply absent). This is the "time per
+    // era" pacing measurement M17's balance pass reads.
+    eraTicks:
+      isTick && eraId
+        ? { ...prev.eraTicks, [eraId]: (prev.eraTicks[eraId] ?? 0) + 1 }
+        : prev.eraTicks,
   }
 }
 
@@ -207,8 +218,12 @@ export function accrueEvents(
  * the sole writer of the stats slices; the sim never reads them back.
  */
 export function accrueStats(state: GameState, events: readonly SimEvent[], dt: number): GameState {
-  const nextRun = accrueEvents(state.world.city.stats, events, dt)
-  const nextLifetime = accrueEvents(state.meta.stats, events, dt)
+  // The era this tick is credited to (M10). Read from state *after* the intent step, so the tick
+  // on which the player advances is the first tick of the new era — the era's clock starts when
+  // its rules do, which is what makes `eraTicks` a truthful "how long did that era last".
+  const eraId = state.world.city.era.currentId
+  const nextRun = accrueEvents(state.world.city.stats, events, dt, eraId)
+  const nextLifetime = accrueEvents(state.meta.stats, events, dt, eraId)
   if (nextRun === state.world.city.stats && nextLifetime === state.meta.stats) return state
   return {
     ...state,

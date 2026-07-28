@@ -6,8 +6,7 @@
 // balance facts, so they're pinned as tests, not comments.
 
 import { describe, it, expect } from 'vitest'
-import { emptyStats } from '../stats'
-import { emptyResearch } from '../tech'
+import { makeCity as baseCity } from '../../test/city'
 import {
   resolveProduction,
   entityProduction,
@@ -62,19 +61,13 @@ interface CityOpts {
 
 /** Build a city for a recipe test. Population is large so staffing/citizens never interfere. */
 function makeCity({ width = 4, height = 1, tiles, entities, amounts }: CityOpts): CityState {
-  return {
+  return baseCity({
     map: { width, height, tiles: tiles ?? Array<string>(width * height).fill(GRASS) },
     resources: ledger(amounts),
     entities,
-    inventory: {},
     population: 100,
-    growth: 0,
     nextEntityId: entities.length + 1,
-    undo: [],
-    rng: { seed: 1, cursor: 0 },
-    research: emptyResearch(),
-    stats: emptyStats(),
-  }
+  })
 }
 
 describe('recipe execution — single-input (Wood → Planks)', () => {

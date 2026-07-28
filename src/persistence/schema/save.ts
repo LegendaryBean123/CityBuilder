@@ -21,6 +21,7 @@ import { createRngState } from '../../engine/rng/rng'
 import { reconcileWorkers, workforceCapacity } from '../../systems/citizens/citizens'
 import { hydrateStats } from '../../systems/stats'
 import { hydrateResearch } from '../../systems/tech'
+import { hydrateEra } from '../../systems/eras'
 import { clamp } from '../../utils/math'
 
 /** Bump when the on-disk shape changes in a way tolerant loading can't absorb. */
@@ -214,6 +215,10 @@ export function hydrateState(
     // Research progress (M9): restored tolerantly; a pre-M9 save has none → nothing unlocked,
     // and any id no longer in the catalog is dropped. Additive, so no migration.
     research: hydrateResearch(savedCity.research, registry),
+    // Era progress (M10): restored tolerantly; a pre-M10 save has none → the starting era, and an
+    // id that no longer resolves falls back to the start rather than stranding the run. Additive,
+    // so `CURRENT_SAVE_VERSION` is unchanged and no migration step is needed.
+    era: hydrateEra(savedCity.era, registry),
     // Per-run aggregates (M8): restored tolerantly; a pre-M8 save has none → zeroed. Purely
     // additive, so no migration — this is the "default missing" branch made concrete.
     stats: hydrateStats(savedCity.stats),

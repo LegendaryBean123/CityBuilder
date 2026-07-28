@@ -29,7 +29,9 @@ import {
   ADVANCED_ENGINEERING,
   MECHANIZATION,
   CRAFTSMANSHIP,
+  TOWN,
 } from '../../content'
+import { inEra } from '../../test/city'
 import type { GameState } from '../../types/state'
 import type { Intent } from '../../types/intents'
 
@@ -68,7 +70,7 @@ function grassCell(s: GameState): { x: number; y: number } {
  * order (so a caller passing a prereq before its dependant unlocks the whole chain).
  */
 function producingState(seed: number, ...techs: string[]): GameState {
-  let s = createInitialState(registry, seed)
+  let s = inEra(createInitialState(registry, seed), TOWN)
   s = apply(
     s,
     Array.from({ length: 25 }, () => ({ type: 'tap' })),
@@ -86,7 +88,7 @@ function producingState(seed: number, ...techs: string[]): GameState {
 
 describe('research is a deterministic intent through the pipeline', () => {
   it('unlocks the node, debits RP, and emits a techUnlocked event', () => {
-    const start = setResource(createInitialState(registry, 1), RESEARCH, 100)
+    const start = setResource(inEra(createInitialState(registry, 1), TOWN), RESEARCH, 100)
     const { state, events } = simulate(start, research(IMPROVED_TOOLS), 0, steps)
     expect(city(state).research.unlocked).toContain(IMPROVED_TOOLS)
     expect(amount(state, RESEARCH)).toBe(80) // 100 − 20
@@ -94,7 +96,7 @@ describe('research is a deterministic intent through the pipeline', () => {
   })
 
   it('enforces the DAG: a node with an unmet prereq is a no-op (no unlock, no spend, no event)', () => {
-    const start = setResource(createInitialState(registry, 1), RESEARCH, 100)
+    const start = setResource(inEra(createInitialState(registry, 1), TOWN), RESEARCH, 100)
     const { state, events } = simulate(start, research(MECHANIZATION), 0, steps)
     expect(city(state).research.unlocked).not.toContain(MECHANIZATION)
     expect(amount(state, RESEARCH)).toBe(100)
@@ -102,7 +104,7 @@ describe('research is a deterministic intent through the pipeline', () => {
   })
 
   it('enforces fork exclusivity: after one side, researching the other is a no-op', () => {
-    let s = setResource(createInitialState(registry, 1), RESEARCH, 500)
+    let s = setResource(inEra(createInitialState(registry, 1), TOWN), RESEARCH, 500)
     s = apply(s, research(IMPROVED_TOOLS))
     s = apply(s, research(MECHANIZATION))
     const spent = amount(s, RESEARCH)
@@ -124,7 +126,7 @@ describe('effects: modifier node reshapes production; unlock node gates a buildi
   })
 
   it('the Foundry is locked until Advanced Engineering is researched (the tech→building gate)', () => {
-    let s = setResource(createInitialState(registry, 1), RESEARCH, 500)
+    let s = setResource(inEra(createInitialState(registry, 1), TOWN), RESEARCH, 500)
     expect(isBuildingUnlocked(FOUNDRY, city(s), registry)).toBe(false)
     s = apply(s, research(SCIENTIFIC_METHOD))
     s = apply(s, research(IMPROVED_TOOLS))
@@ -136,7 +138,7 @@ describe('effects: modifier node reshapes production; unlock node gates a buildi
 
 describe('determinism (R7): same seed + intent log → identical state, twice', () => {
   const run = (seed: number): GameState => {
-    let s = setResource(createInitialState(registry, seed), RESEARCH, 500)
+    let s = setResource(inEra(createInitialState(registry, seed), TOWN), RESEARCH, 500)
     s = apply(s, research(SCIENTIFIC_METHOD))
     s = apply(s, research(IMPROVED_TOOLS))
     s = apply(s, research(MECHANIZATION))
@@ -176,7 +178,7 @@ describe('offline replay applies unlocked-tech effects identically to live play'
 
 describe('persistence: research survives save/load; a pre-M9 save defaults to empty', () => {
   it('round-trips the unlocked set losslessly', () => {
-    let s = setResource(createInitialState(registry, 1), RESEARCH, 500)
+    let s = setResource(inEra(createInitialState(registry, 1), TOWN), RESEARCH, 500)
     s = apply(s, research(SCIENTIFIC_METHOD))
     s = apply(s, research(IMPROVED_TOOLS))
     const revived = deserialize(serialize(s, 1000), registry, 0).state
@@ -184,7 +186,7 @@ describe('persistence: research survives save/load; a pre-M9 save defaults to em
   })
 
   it('a pre-M9 save (no research field) loads with nothing unlocked, not a crash', () => {
-    let s = setResource(createInitialState(registry, 1), RESEARCH, 100)
+    let s = setResource(inEra(createInitialState(registry, 1), TOWN), RESEARCH, 100)
     s = apply(s, research(IMPROVED_TOOLS))
     const legacy = JSON.parse(serialize(s, 1000)) as {
       state: { world: { city: Record<string, unknown> } }

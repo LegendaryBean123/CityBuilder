@@ -59,7 +59,7 @@ export function techAvailability(
   if (!def) return 'locked'
   if (isTechUnlocked(city, techId)) return 'unlocked'
   if (exclusiveSiblingUnlocked(city, techId, registry)) return 'excluded'
-  if (!meetsAll(def.requires, city)) return 'locked'
+  if (!meetsAll(def.requires, city, registry)) return 'locked'
   if (!canAfford(city, def.cost)) return 'unaffordable'
   return 'available'
 }

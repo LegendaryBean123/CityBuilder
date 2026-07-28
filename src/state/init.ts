@@ -16,6 +16,7 @@ import { startAutosave, stopAutosave } from './autosave'
 import { startGameLoop, stopGameLoop } from './gameLoop'
 import { resetSessionMetrics, startSessionMetrics, stopSessionMetrics } from './sessionMetrics'
 import { resetStatistics, startStatistics, stopStatistics } from './statistics'
+import { startEraNotifications, stopEraNotifications } from './eraNotifications'
 import { PINNED_SEED, registry, tickSteps } from './runtime'
 import { setGame } from './stores/gameStore'
 import { useUiStore } from './stores/uiStore'
@@ -48,6 +49,7 @@ export async function initGame(adapter: StorageAdapter = defaultAdapter()): Prom
   startAutosave(adapter)
   startSessionMetrics()
   startStatistics()
+  startEraNotifications()
   startGameLoop()
 }
 
@@ -57,6 +59,7 @@ export function stopGame(): void {
   stopAutosave()
   stopSessionMetrics()
   stopStatistics()
+  stopEraNotifications()
 }
 
 /**
@@ -93,5 +96,6 @@ export async function resetGame(
   startAutosave(adapter)
   startSessionMetrics()
   startStatistics()
+  startEraNotifications()
   startGameLoop()
 }

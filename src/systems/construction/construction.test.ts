@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { emptyStats } from '../stats'
-import { emptyResearch } from '../tech'
+import { makeCity } from '../../test/city'
 import { buyBuilding } from './construction'
 import { buildRegistry, LUMBER_CAMP, WOOD } from '../../content'
 import type { CityState } from '../../types/state'
@@ -8,19 +7,11 @@ import type { CityState } from '../../types/state'
 const registry = buildRegistry()
 const cost = registry.getBuilding(LUMBER_CAMP).cost[WOOD]
 
-const city = (wood: number): CityState => ({
-  map: { width: 1, height: 1, tiles: ['grass'] },
-  resources: { [WOOD]: { amount: wood, cap: 1000 } },
-  entities: [],
-  inventory: {},
-  population: 0,
-  growth: 0,
-  nextEntityId: 1,
-  undo: [],
-  rng: { seed: 1, cursor: 0 },
-  research: emptyResearch(),
-  stats: emptyStats(),
-})
+const city = (wood: number): CityState =>
+  makeCity({
+    map: { width: 1, height: 1, tiles: ['grass'] },
+    resources: { [WOOD]: { amount: wood, cap: 1000 } },
+  })
 
 describe('construction (buy → inventory, purchase ≠ placement)', () => {
   it('debits the cost and adds one copy to inventory when affordable', () => {

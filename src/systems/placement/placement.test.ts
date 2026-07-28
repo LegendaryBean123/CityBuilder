@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { emptyStats } from '../stats'
-import { emptyResearch } from '../tech'
+import { makeCity } from '../../test/city'
 import { canPlace, placeBuilding, moveBuilding, removeBuilding, undoSpatial } from './placement'
 import { createSpatialService } from '../../engine/spatial/spatialService'
 import { buildRegistry, LUMBER_CAMP, WOOD } from '../../content'
@@ -12,23 +11,17 @@ const registry = buildRegistry()
 //   (0,0)grass  (1,0)forest (2,0)grass
 //   (0,1)grass  (1,1)grass  (2,1)water
 //   (0,2)rock   (1,2)grass  (2,2)grass
-const baseCity = (inventory: Record<string, number> = { [LUMBER_CAMP]: 2 }): CityState => ({
-  map: {
-    width: 3,
-    height: 3,
-    tiles: ['grass', 'forest', 'grass', 'grass', 'grass', 'water', 'rock', 'grass', 'grass'],
-  },
-  resources: { [WOOD]: { amount: 0, cap: 1000 } },
-  entities: [],
-  inventory,
-  population: 3,
-  growth: 0,
-  nextEntityId: 1,
-  undo: [],
-  rng: { seed: 1, cursor: 0 },
-  research: emptyResearch(),
-  stats: emptyStats(),
-})
+const baseCity = (inventory: Record<string, number> = { [LUMBER_CAMP]: 2 }): CityState =>
+  makeCity({
+    map: {
+      width: 3,
+      height: 3,
+      tiles: ['grass', 'forest', 'grass', 'grass', 'grass', 'water', 'rock', 'grass', 'grass'],
+    },
+    resources: { [WOOD]: { amount: 0, cap: 1000 } },
+    inventory,
+    population: 3,
+  })
 
 const fresh = () => ({ city: baseCity(), spatial: createSpatialService() })
 

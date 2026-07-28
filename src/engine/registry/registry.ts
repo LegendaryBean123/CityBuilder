@@ -10,6 +10,7 @@
 import type {
   BuildingDef,
   ContentCatalog,
+  EraDef,
   Requirement,
   ResourceDef,
   TechDef,
@@ -21,14 +22,18 @@ export interface ContentRegistry {
   getBuilding(id: string): BuildingDef
   getTerrain(id: string): TerrainDef
   getTech(id: string): TechDef
+  getEra(id: string): EraDef
   findResource(id: string): ResourceDef | undefined
   findBuilding(id: string): BuildingDef | undefined
   findTerrain(id: string): TerrainDef | undefined
   findTech(id: string): TechDef | undefined
+  findEra(id: string): EraDef | undefined
   allResources(): ReadonlyArray<ResourceDef>
   allBuildings(): ReadonlyArray<BuildingDef>
   allTerrain(): ReadonlyArray<TerrainDef>
   allTech(): ReadonlyArray<TechDef>
+  /** The era ladder in ascending `order` — the canonical progression sequence (M10). */
+  allEras(): ReadonlyArray<EraDef>
 }
 
 export class ContentValidationError extends Error {}
@@ -71,10 +76,19 @@ export function createRegistry(catalog: ContentCatalog): ContentRegistry {
     techs.set(def.id, def)
   }
 
-  // One generic requirement-reference check for *both* buildings and tech nodes (M9): every
-  // string ID a Requirement names must resolve. Reusing one function for both owners is what
-  // keeps the D16 vocabulary a single source of truth — a `techUnlocked` gate on a building and
-  // a DAG edge on a tech node are validated identically.
+  const eras = new Map<string, EraDef>()
+  for (const def of catalog.eras ?? []) {
+    if (eras.has(def.id)) {
+      throw new ContentValidationError(`Duplicate era id: "${def.id}"`)
+    }
+    eras.set(def.id, def)
+  }
+
+  // One generic requirement-reference check for buildings, tech nodes, zoning rules, and era
+  // gates (M9/M10): every string ID a Requirement names must resolve. Reusing one function for
+  // every owner is what keeps the D16 vocabulary a single source of truth — a `techUnlocked`
+  // gate on a building, a DAG edge on a tech node, and an `eraAtLeast` gate on a zoning rule are
+  // all validated identically.
   const checkRequirement = (req: Requirement, owner: string): void => {
     if (req.kind === 'resourceAmount' && !resources.has(req.resourceId)) {
       throw new ContentValidationError(`${owner} requires unknown resource "${req.resourceId}"`)
@@ -84,6 +98,9 @@ export function createRegistry(catalog: ContentCatalog): ContentRegistry {
     }
     if (req.kind === 'techUnlocked' && !techs.has(req.techId)) {
       throw new ContentValidationError(`${owner} requires unknown technology "${req.techId}"`)
+    }
+    if (req.kind === 'eraAtLeast' && !eras.has(req.eraId)) {
+      throw new ContentValidationError(`${owner} requires unknown era "${req.eraId}"`)
     }
   }
 
@@ -145,6 +162,25 @@ export function createRegistry(catalog: ContentCatalog): ContentRegistry {
         )
       }
     }
+    // Building-to-building adjacency (M10): the neighbour it keys on must exist, the rule must
+    // actually do something, and its activation gate must resolve — same generic treatment as
+    // every other reference, so a typo'd zoning rule fails at load rather than silently never
+    // firing (which is the one failure mode a *signed* modifier makes hard to notice in play).
+    for (const bonus of building.neighborBonuses ?? []) {
+      if (!buildings.has(bonus.defId)) {
+        throw new ContentValidationError(
+          `Building "${building.id}" has a neighbour rule for unknown building "${bonus.defId}"`,
+        )
+      }
+      if (bonus.percentPerNeighbor === 0) {
+        throw new ContentValidationError(
+          `Building "${building.id}" has a zero-percent neighbour rule for "${bonus.defId}"`,
+        )
+      }
+      for (const req of bonus.requires ?? []) {
+        checkRequirement(req, `Building "${building.id}" neighbour rule "${bonus.defId}"`)
+      }
+    }
     // Unlock requirements (M4) must reference real content where they name it, so a typo'd
     // resource/def/tech id in a gate fails at startup, not silently mid-play. Now covers the
     // M9 `techUnlocked` kind too, via the shared checker.
@@ -199,6 +235,70 @@ export function createRegistry(catalog: ContentCatalog): ContentRegistry {
   }
   for (const id of techs.keys()) visit(id, [])
 
+  // Era validation (M10, §12.7): the ladder must be a well-formed ordered sequence with exactly
+  // one entrance, and every advancement gate must reference real content. These checks exist
+  // because an era ladder is the one content kind whose *shape* (not just its references) can be
+  // wrong in a way that softlocks a run — two starting eras, a duplicate rank, or an
+  // any-N-of-M gate asking for more conditions than it lists.
+  const orders = new Map<number, string>()
+  let startingEras = 0
+  for (const era of eras.values()) {
+    const clash = orders.get(era.order)
+    if (clash !== undefined) {
+      throw new ContentValidationError(
+        `Eras "${clash}" and "${era.id}" share order ${era.order} — the ladder must be totally ordered`,
+      )
+    }
+    orders.set(era.order, era.id)
+
+    if (!era.advancement) {
+      startingEras += 1
+      continue
+    }
+    for (const resourceId of Object.keys(era.advancement.cost)) {
+      if (!resources.has(resourceId)) {
+        throw new ContentValidationError(`Era "${era.id}" costs unknown resource "${resourceId}"`)
+      }
+    }
+    for (const req of era.advancement.requires ?? []) {
+      checkRequirement(req, `Era "${era.id}"`)
+    }
+    for (const condition of era.advancement.conditions) {
+      if (
+        (condition.kind === 'totalProduced' || condition.kind === 'totalGathered') &&
+        !resources.has(condition.resourceId)
+      ) {
+        throw new ContentValidationError(
+          `Era "${era.id}" has a condition on unknown resource "${condition.resourceId}"`,
+        )
+      }
+      if (condition.min <= 0) {
+        throw new ContentValidationError(
+          `Era "${era.id}" has a non-positive condition threshold (${condition.min})`,
+        )
+      }
+    }
+    const { requireAnyOf, conditions } = era.advancement
+    if (requireAnyOf < 1 || requireAnyOf > conditions.length) {
+      throw new ContentValidationError(
+        `Era "${era.id}" requires ${requireAnyOf} of ${conditions.length} conditions — must be between 1 and the number listed`,
+      )
+    }
+  }
+  if (eras.size > 0 && startingEras !== 1) {
+    throw new ContentValidationError(
+      `Expected exactly one starting era (an era with no advancement); found ${startingEras}`,
+    )
+  }
+  // The starting era must also be the *lowest* — otherwise the run would begin partway up the
+  // ladder with earlier eras permanently unreachable.
+  const eraLadder = [...eras.values()].sort((a, b) => a.order - b.order)
+  if (eraLadder.length > 0 && eraLadder[0].advancement) {
+    throw new ContentValidationError(
+      `The lowest-order era "${eraLadder[0].id}" has an advancement gate — the starting era must be the first`,
+    )
+  }
+
   const mustGet = <T>(map: Map<string, T>, id: string, kind: string): T => {
     const def = map.get(id)
     if (!def) throw new ContentValidationError(`Unknown ${kind} id: "${id}"`)
@@ -210,13 +310,18 @@ export function createRegistry(catalog: ContentCatalog): ContentRegistry {
     getBuilding: (id) => mustGet(buildings, id, 'building'),
     getTerrain: (id) => mustGet(terrain, id, 'terrain'),
     getTech: (id) => mustGet(techs, id, 'technology'),
+    getEra: (id) => mustGet(eras, id, 'era'),
     findResource: (id) => resources.get(id),
     findBuilding: (id) => buildings.get(id),
     findTerrain: (id) => terrain.get(id),
     findTech: (id) => techs.get(id),
+    findEra: (id) => eras.get(id),
     allResources: () => catalog.resources,
     allBuildings: () => catalog.buildings,
     allTerrain: () => catalog.terrain,
     allTech: () => catalog.technologies ?? [],
+    // Sorted once at build time, so every consumer (the gate, the panel, `eraAtLeast`) walks
+    // the ladder in the same canonical order without re-sorting.
+    allEras: () => eraLadder,
   }
 }

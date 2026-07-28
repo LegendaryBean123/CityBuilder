@@ -18,13 +18,18 @@ export interface SpatialService {
   /**
    * The memoised index for a board. Rebuilt only when `map` or `entities` identity
    * differs from the last call for that entities array (i.e. on a placement op).
+   *
+   * Generic in the entity type so the index hands back the caller's own entities
+   * (`index.entityAt(x, y)` yields an `EntityState` for a game board) without the
+   * engine knowing anything about game state — `PlacedEntity` remains the only
+   * shape it requires.
    */
-  index(map: MapState, entities: ReadonlyArray<PlacedEntity>): SpatialIndex
+  index<E extends PlacedEntity>(map: MapState, entities: ReadonlyArray<E>): SpatialIndex<E>
 }
 
 interface CacheEntry {
   readonly map: MapState
-  readonly index: SpatialIndex
+  readonly index: SpatialIndex<never>
 }
 
 export function createSpatialService(): SpatialService {
@@ -34,11 +39,14 @@ export function createSpatialService(): SpatialService {
   const cache = new WeakMap<ReadonlyArray<PlacedEntity>, CacheEntry>()
 
   return {
-    index(map, entities) {
+    index<E extends PlacedEntity>(map: MapState, entities: ReadonlyArray<E>): SpatialIndex<E> {
       const cached = cache.get(entities)
-      if (cached && cached.map === map) return cached.index
+      // Sound: the cache is keyed on the entities array itself, so a hit can only have been
+      // built from *these* entities — the element type is necessarily the same E. The store
+      // is typed `SpatialIndex<never>` only because a WeakMap cannot express that dependency.
+      if (cached && cached.map === map) return cached.index as unknown as SpatialIndex<E>
       const index = buildSpatialIndex(map, entities)
-      cache.set(entities, { map, index })
+      cache.set(entities, { map, index: index as unknown as SpatialIndex<never> })
       return index
     },
   }

@@ -22,10 +22,17 @@ export interface PlacedEntity {
   readonly position: GridPosition
 }
 
-export interface SpatialIndex {
+export interface SpatialIndex<E extends PlacedEntity = PlacedEntity> {
   readonly dims: GridDims
   /** Terrain id at (x, y), or undefined if out of bounds. */
   terrainAt(x: number, y: number): string | undefined
+  /**
+   * The entity occupying (x, y), or undefined if empty/out of bounds. The occupancy map holds
+   * the entity itself rather than its id, so a caller that needs more than identity — M10's
+   * zoning source asks a neighbour "what *kind* of building are you?" — reads it in O(1)
+   * instead of scanning the entity list per neighbour (which would be O(N²) over the board).
+   */
+  entityAt(x: number, y: number): E | undefined
   /** Id of the entity occupying (x, y), or undefined if empty/out of bounds. */
   entityIdAt(x: number, y: number): string | undefined
   /** True if a tile holds an entity. */
@@ -43,23 +50,26 @@ export interface SpatialIndex {
  * identically. The occupancy map (tile index → entity id) is the cached structure
  * that would otherwise be rebuilt every tick.
  */
-export function buildSpatialIndex(
+export function buildSpatialIndex<E extends PlacedEntity>(
   map: MapState,
-  entities: ReadonlyArray<PlacedEntity>,
-): SpatialIndex {
+  entities: ReadonlyArray<E>,
+): SpatialIndex<E> {
   const dims: GridDims = { width: map.width, height: map.height }
 
-  const occupancy = new Map<number, string>()
+  const occupancy = new Map<number, E>()
   for (const entity of entities) {
     const { x, y } = entity.position
-    if (inBounds(x, y, dims)) occupancy.set(toIndex(x, y, map.width), entity.id)
+    if (inBounds(x, y, dims)) occupancy.set(toIndex(x, y, map.width), entity)
   }
+
+  const at = (x: number, y: number): E | undefined =>
+    inBounds(x, y, dims) ? occupancy.get(toIndex(x, y, map.width)) : undefined
 
   return {
     dims,
     terrainAt: (x, y) => (inBounds(x, y, dims) ? map.tiles[toIndex(x, y, map.width)] : undefined),
-    entityIdAt: (x, y) =>
-      inBounds(x, y, dims) ? occupancy.get(toIndex(x, y, map.width)) : undefined,
+    entityAt: at,
+    entityIdAt: (x, y) => at(x, y)?.id,
     isOccupied: (x, y) => inBounds(x, y, dims) && occupancy.has(toIndex(x, y, map.width)),
     orthogonalNeighbors: (x, y) => orthogonalNeighbors(x, y, dims),
     tilesInRadius: (x, y, radius) => tilesInRadius(x, y, radius, dims),

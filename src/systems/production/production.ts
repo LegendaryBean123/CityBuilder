@@ -25,6 +25,7 @@
 import type {
   CityState,
   EntityState,
+  EraState,
   MapState,
   ResearchState,
   ResourceLedger,
@@ -36,6 +37,7 @@ import type { ResourceFlow } from '../../types/content'
 import { applyModifiers, type Modifier } from '../../engine/modifiers/modifierStack'
 import { adjacencyModifiers } from '../placement/adjacency'
 import { marketModifiers } from '../placement/market'
+import { zoningModifiers } from '../placement/zoning'
 import { staffingModifiers } from '../citizens/staffing'
 import { techModifiers } from '../tech/techModifiers'
 import { workforceCapacity } from '../citizens/citizens'
@@ -79,9 +81,13 @@ interface EntityFlows {
 /**
  * The live modifier sources for one producer, each a distinct `type` so the stack sums
  * within a type and multiplies across (D4): terrain adjacency (D11), the Market/Town Hall
- * radius aura (D14), and staffing (P1). Where it sits, what covers it, and how staffed it
- * is all shape throughput — composed, never special-cased. The same set scales inputs and
- * outputs, so the recipe ratio is invariant.
+ * radius aura (D14), staffing (P1), unlocked technology (D25), and zoning (D27). Where it
+ * sits, what covers it, who it sits *beside*, how staffed it is, and what the city has
+ * researched all shape throughput — composed, never special-cased. The same set scales inputs
+ * and outputs, so the recipe ratio is invariant.
+ *
+ * Five sources, one list, zero formula edits since M2: this is the modifier stack paying for
+ * itself. Every one of them arrived as an addition here.
  */
 function producerModifiers(
   entity: EntityState,
@@ -92,6 +98,9 @@ function producerModifiers(
   return [
     ...adjacencyModifiers(entity, city, registry, spatial),
     ...marketModifiers(entity, city, registry),
+    // The M10 zoning source: signed bonuses/penalties from *neighbouring buildings*, each rule
+    // gated by a Requirement so an era can switch a whole family of them on at once (D27).
+    ...zoningModifiers(entity, city, registry, spatial),
     ...staffingModifiers(entity, registry),
     // The M9 tech source: placement-agnostic, keyed on unlocked nodes + what this building
     // produces. A new `type:'tech'` factor, so it composes multiplicatively with the placement
@@ -296,19 +305,21 @@ export function productionStatus(
 
 // Read-side memos for `productionRates`/`inputRates` (the D10 identity-memo pattern,
 // mirroring the spatial index cache). Gross capacity rates are a pure function of
-// `(map, entities, research)` — production reads terrain adjacency, aura coverage, each entity's
-// `workers`, and (M9) the unlocked-tech set, but never `resources` or `population` — so they
-// change only on a placement/staffing/expansion op *or a research unlock*, never on an ordinary
-// production tick. Yet the HUD rate arrows, the advisor's food-net, and the resource breakdown
-// all read these on *every* store update (every tick); without the memo each call re-ran the
-// recipe over every entity × every modifier source. Keyed on the entities array with nested
-// map- *and research-* identity checks — research updates immutably, so a new `research`
-// reference is exactly when tech modifiers changed and the cache must refresh (a stale hit
-// would otherwise ignore a just-unlocked node). A cache hit equals a recompute (no hidden state
-// that can desync the sim), and concurrent boards (offline replay, tests) stay isolated via the WeakMap.
+// `(map, entities, research, era)` — production reads terrain adjacency, aura coverage, each
+// entity's `workers`, (M9) the unlocked-tech set, and (M10) the era that gates zoning rules, but
+// never `resources` or `population` — so they change only on a placement/staffing/expansion op,
+// a research unlock, *or an era advance*, never on an ordinary production tick. Yet the HUD rate
+// arrows, the advisor's food-net, and the resource breakdown all read these on *every* store
+// update (every tick); without the memo each call re-ran the recipe over every entity × every
+// modifier source. Keyed on the entities array with nested map-, research- *and era-* identity
+// checks — each updates immutably, so a new reference is exactly when its modifiers changed and
+// the cache must refresh (a stale hit would otherwise ignore a just-unlocked node or a
+// just-advanced era's zoning rules). A cache hit equals a recompute (no hidden state that can
+// desync the sim), and concurrent boards (offline replay, tests) stay isolated via the WeakMap.
 interface RatesCacheEntry {
   readonly map: MapState
   readonly research: ResearchState
+  readonly era: EraState
   readonly rates: Readonly<Record<string, number>>
 }
 const outputRatesCache = new WeakMap<ReadonlyArray<EntityState>, RatesCacheEntry>()
@@ -327,7 +338,13 @@ export function productionRates(
   spatial: SpatialService,
 ): Readonly<Record<string, number>> {
   const cached = outputRatesCache.get(city.entities)
-  if (cached && cached.map === city.map && cached.research === city.research) return cached.rates
+  if (
+    cached &&
+    cached.map === city.map &&
+    cached.research === city.research &&
+    cached.era === city.era
+  )
+    return cached.rates
 
   const rates: Record<string, number> = {}
   for (const entity of city.entities) {
@@ -335,7 +352,12 @@ export function productionRates(
       rates[resourceId] = (rates[resourceId] ?? 0) + effective
     }
   }
-  outputRatesCache.set(city.entities, { map: city.map, research: city.research, rates })
+  outputRatesCache.set(city.entities, {
+    map: city.map,
+    research: city.research,
+    era: city.era,
+    rates,
+  })
   return rates
 }
 
@@ -352,7 +374,13 @@ export function inputRates(
   spatial: SpatialService,
 ): Readonly<Record<string, number>> {
   const cached = inputRatesCache.get(city.entities)
-  if (cached && cached.map === city.map && cached.research === city.research) return cached.rates
+  if (
+    cached &&
+    cached.map === city.map &&
+    cached.research === city.research &&
+    cached.era === city.era
+  )
+    return cached.rates
 
   const rates: Record<string, number> = {}
   for (const entity of city.entities) {
@@ -360,6 +388,11 @@ export function inputRates(
       rates[resourceId] = (rates[resourceId] ?? 0) + effective
     }
   }
-  inputRatesCache.set(city.entities, { map: city.map, research: city.research, rates })
+  inputRatesCache.set(city.entities, {
+    map: city.map,
+    research: city.research,
+    era: city.era,
+    rates,
+  })
   return rates
 }
