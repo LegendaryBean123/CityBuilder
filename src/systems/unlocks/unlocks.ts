@@ -30,9 +30,13 @@ export function meetsRequirement(req: Requirement, city: CityState): boolean {
       return city.population >= req.min
     case 'resourceAmount':
       return (city.resources[req.resourceId]?.amount ?? 0) >= req.min
+    case 'techUnlocked':
+      // The tech-tree edge/gate (M9): reads the stored unlocked-node set. This is where D16's
+      // promised extension lands — the tech tree reuses this predicate rather than adding its own.
+      return city.research.unlocked.includes(req.techId)
     default: {
-      // Exhaustiveness guard: a new Requirement kind (e.g. M9's techUnlocked) must be
-      // handled here — the one place the vocabulary grows.
+      // Exhaustiveness guard: a new Requirement kind must be handled here — the one place the
+      // vocabulary grows.
       const _never: never = req
       return _never
     }
@@ -74,6 +78,8 @@ export function describeRequirement(req: Requirement, registry: ContentRegistry)
       return `Reach population ${req.min}`
     case 'resourceAmount':
       return `Stockpile ${req.min} ${registry.findResource(req.resourceId)?.name ?? req.resourceId}`
+    case 'techUnlocked':
+      return `Research ${registry.findTech(req.techId)?.name ?? req.techId}`
     default: {
       const _never: never = req
       return _never

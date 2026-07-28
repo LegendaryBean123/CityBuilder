@@ -22,7 +22,13 @@
 // Returns the next city plus the resource-produced events, so the caller (the tick
 // pipeline) can emit them for subscribers. Pure over CityState.
 
-import type { CityState, EntityState, MapState, ResourceLedger } from '../../types/state'
+import type {
+  CityState,
+  EntityState,
+  MapState,
+  ResearchState,
+  ResourceLedger,
+} from '../../types/state'
 import type { ContentRegistry } from '../../engine/registry/registry'
 import type { SpatialService } from '../../engine/spatial/spatialService'
 import type { ResourceProducedEvent, ResourceConsumedEvent } from '../../types/events'
@@ -31,6 +37,7 @@ import { applyModifiers, type Modifier } from '../../engine/modifiers/modifierSt
 import { adjacencyModifiers } from '../placement/adjacency'
 import { marketModifiers } from '../placement/market'
 import { staffingModifiers } from '../citizens/staffing'
+import { techModifiers } from '../tech/techModifiers'
 import { workforceCapacity } from '../citizens/citizens'
 import { addResource } from '../economy/economy'
 import { clamp } from '../../utils/math'
@@ -86,6 +93,10 @@ function producerModifiers(
     ...adjacencyModifiers(entity, city, registry, spatial),
     ...marketModifiers(entity, city, registry),
     ...staffingModifiers(entity, registry),
+    // The M9 tech source: placement-agnostic, keyed on unlocked nodes + what this building
+    // produces. A new `type:'tech'` factor, so it composes multiplicatively with the placement
+    // bonuses through the D4 stack (§3.13 "a global effect = a modifier source").
+    ...techModifiers(entity, city, registry),
   ]
 }
 
@@ -285,16 +296,19 @@ export function productionStatus(
 
 // Read-side memos for `productionRates`/`inputRates` (the D10 identity-memo pattern,
 // mirroring the spatial index cache). Gross capacity rates are a pure function of
-// `(map, entities)` — production reads terrain adjacency, aura coverage, and each entity's
-// `workers`, but never `resources` or `population` — so they change only on a
-// placement/staffing/expansion op, never on an ordinary production tick. Yet the HUD rate
-// arrows, the advisor's food-net, and the resource breakdown all read these on *every*
-// store update (every tick); without the memo each call re-ran the recipe over every entity
-// × every modifier source. Keyed on the entities array with a nested map-identity check —
-// a cache hit equals a recompute (no hidden state that can desync the sim), and concurrent
-// boards (offline replay, tests) stay isolated via the WeakMap.
+// `(map, entities, research)` — production reads terrain adjacency, aura coverage, each entity's
+// `workers`, and (M9) the unlocked-tech set, but never `resources` or `population` — so they
+// change only on a placement/staffing/expansion op *or a research unlock*, never on an ordinary
+// production tick. Yet the HUD rate arrows, the advisor's food-net, and the resource breakdown
+// all read these on *every* store update (every tick); without the memo each call re-ran the
+// recipe over every entity × every modifier source. Keyed on the entities array with nested
+// map- *and research-* identity checks — research updates immutably, so a new `research`
+// reference is exactly when tech modifiers changed and the cache must refresh (a stale hit
+// would otherwise ignore a just-unlocked node). A cache hit equals a recompute (no hidden state
+// that can desync the sim), and concurrent boards (offline replay, tests) stay isolated via the WeakMap.
 interface RatesCacheEntry {
   readonly map: MapState
+  readonly research: ResearchState
   readonly rates: Readonly<Record<string, number>>
 }
 const outputRatesCache = new WeakMap<ReadonlyArray<EntityState>, RatesCacheEntry>()
@@ -313,7 +327,7 @@ export function productionRates(
   spatial: SpatialService,
 ): Readonly<Record<string, number>> {
   const cached = outputRatesCache.get(city.entities)
-  if (cached && cached.map === city.map) return cached.rates
+  if (cached && cached.map === city.map && cached.research === city.research) return cached.rates
 
   const rates: Record<string, number> = {}
   for (const entity of city.entities) {
@@ -321,7 +335,7 @@ export function productionRates(
       rates[resourceId] = (rates[resourceId] ?? 0) + effective
     }
   }
-  outputRatesCache.set(city.entities, { map: city.map, rates })
+  outputRatesCache.set(city.entities, { map: city.map, research: city.research, rates })
   return rates
 }
 
@@ -338,7 +352,7 @@ export function inputRates(
   spatial: SpatialService,
 ): Readonly<Record<string, number>> {
   const cached = inputRatesCache.get(city.entities)
-  if (cached && cached.map === city.map) return cached.rates
+  if (cached && cached.map === city.map && cached.research === city.research) return cached.rates
 
   const rates: Record<string, number> = {}
   for (const entity of city.entities) {
@@ -346,6 +360,6 @@ export function inputRates(
       rates[resourceId] = (rates[resourceId] ?? 0) + effective
     }
   }
-  inputRatesCache.set(city.entities, { map: city.map, rates })
+  inputRatesCache.set(city.entities, { map: city.map, research: city.research, rates })
   return rates
 }

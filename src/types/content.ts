@@ -132,6 +132,11 @@ export type Requirement =
   | { readonly kind: 'population'; readonly min: number }
   // The player has ever accumulated at least `min` of a resource's current amount.
   | { readonly kind: 'resourceAmount'; readonly resourceId: string; readonly min: number }
+  // A technology node has been researched (M9, D25). The DAG edge of the tech tree and the
+  // gate for tech-locked buildings — the same predicate, evaluated against the stored
+  // unlocked-node set on CityState. This is D16's promised extension: the tech tree *reuses*
+  // the requirement vocabulary rather than adding a parallel prerequisite system.
+  | { readonly kind: 'techUnlocked'; readonly techId: string }
 
 /** A building *kind*. Its recipe/behaviour lives entirely in data (D6). */
 export interface BuildingDef {
@@ -154,9 +159,70 @@ export interface BuildingDef {
   readonly requires?: ReadonlyArray<Requirement>
 }
 
+/**
+ * What a technology's modifier node boosts (M9). Data, not code: the tech modifier source
+ * reads this to decide whether a given producer is affected, exactly as terrain-adjacency and
+ * the market aura are data-driven. Kept deliberately at *producer* granularity (which
+ * buildings), not per-flow, so the M7 recipe-ratio invariant holds — a boosted producer scales
+ * its whole recipe (inputs and outputs together), like every existing modifier source (D23).
+ */
+export type TechModifierTarget =
+  // Every producer in the city (a global economy-wide boost).
+  | { readonly kind: 'allProduction' }
+  // Only producers whose outputs include this resource (e.g. "+30% to Tool makers").
+  | { readonly kind: 'producesResource'; readonly resourceId: string }
+
+/** One effect of a modifier node: a percent bonus applied through the D4 stack to a target set. */
+export interface TechModifier {
+  /** Additive-within-the-`tech`-type percent (0.3 = +30%); composes multiplicatively across types. */
+  readonly percent: number
+  readonly target: TechModifierTarget
+}
+
+/**
+ * A technology *node* (M9, §6.6) — a data row in the research DAG. Effects are expressed as
+ * data: `modifiers` push `type:'tech'` sources onto the modifier stack, and unlocks are the
+ * inverse of a building's `requires: [{kind:'techUnlocked'}]` gate — so a node reshapes the
+ * economy through the existing modifier + unlock seams, never engine logic. Prerequisites are
+ * a `Requirement[]` (the DAG edges are `techUnlocked` requirements), reusing the M4 evaluator.
+ */
+export interface TechDef {
+  readonly id: string
+  readonly name: string
+  /** One-line effect description for the tree UI (Pillar 5 legibility — no blind picks). */
+  readonly description: string
+  /** Display lane in the tree UI (e.g. 'industry', 'science'). Grouping only — no logic reads it. */
+  readonly branch: string
+  /**
+   * Era tier (M9 ships tier 1; the field is the seam M10 toggles into visibility). Purely a
+   * reveal gate later — no M9 logic branches on it, so eras stay an additive layer above tech.
+   */
+  readonly tier: number
+  /** Research cost, keyed by resource ID (RP, and optionally more). Debited on research (economy). */
+  readonly cost: Readonly<Record<string, number>>
+  /**
+   * DAG prerequisites + any gates (M9). `techUnlocked` requirements are the edges of the tree;
+   * other kinds (population/resourceAmount/buildingCount) gate a node on world state. Absent →
+   * a root node. Evaluated by the same generic predicate buildings use (D16).
+   */
+  readonly requires?: ReadonlyArray<Requirement>
+  /**
+   * Mutually-exclusive keystone fork (M9, GDD §65): researching any node in a group permanently
+   * locks its siblings *this run* (a balanced sidegrade, never a trap — §68). Absent → not a fork.
+   */
+  readonly exclusiveGroup?: string
+  /** Modifier-node effects pushed onto the stack when unlocked (M9). Absent → a pure unlock node. */
+  readonly modifiers?: ReadonlyArray<TechModifier>
+}
+
 /** The immutable content catalog, assembled from `content/` and validated at load. */
 export interface ContentCatalog {
   readonly resources: ReadonlyArray<ResourceDef>
   readonly buildings: ReadonlyArray<BuildingDef>
   readonly terrain: ReadonlyArray<TerrainDef>
+  /**
+   * The technology-tree node definitions (M9). Optional and absent-safe: a catalog with no tech
+   * tree is valid substrate (a pre-M9 game, a mod with no research), treated as an empty tree.
+   */
+  readonly technologies?: ReadonlyArray<TechDef>
 }

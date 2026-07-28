@@ -101,6 +101,16 @@ export interface TickEvent {
   readonly population: number
 }
 
+/**
+ * A technology node was researched (M9). The seam later systems subscribe to: achievements
+ * ("research N techs", M16), the advisor, era reveals (M10), and the M8 stats counter — all
+ * without the tech system knowing they exist. Read-only like every event (D7).
+ */
+export interface TechUnlockedEvent {
+  readonly type: 'techUnlocked'
+  readonly techId: string
+}
+
 export type SimEvent =
   | ResourceProducedEvent
   | ResourceConsumedEvent
@@ -112,4 +122,5 @@ export type SimEvent =
   | WorkerAssignmentChangedEvent
   | PopulationChangedEvent
   | LandExpandedEvent
+  | TechUnlockedEvent
   | TickEvent

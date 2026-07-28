@@ -43,6 +43,8 @@ export interface StatTotals {
   readonly workersAssigned: number
   /** Σ |negative deltas| — citizens freed (manual unassign, removal, famine decline). */
   readonly workersUnassigned: number
+  /** Technology nodes researched (M9) — the "research N techs" figure M16 achievements read. */
+  readonly techsResearched: number
 }
 
 /** High-water marks. A peak can only ever rise, so it survives the thing that set it going away. */

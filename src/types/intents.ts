@@ -60,6 +60,12 @@ export interface ExpandLandIntent {
   readonly type: 'expandLand'
 }
 
+/** Research a technology node (M9): debit its RP cost, add it to the unlocked set. */
+export interface ResearchTechIntent {
+  readonly type: 'researchTech'
+  readonly techId: string
+}
+
 export type Intent =
   | TapIntent
   | BuyBuildingIntent
@@ -70,3 +76,4 @@ export type Intent =
   | AssignWorkerIntent
   | UnassignWorkerIntent
   | ExpandLandIntent
+  | ResearchTechIntent

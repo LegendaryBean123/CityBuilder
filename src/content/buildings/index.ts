@@ -10,8 +10,9 @@
 // — never a hardcoded id branch. Adding a building — raw or refined — is a data edit here.
 
 import type { BuildingDef } from '../../types/content'
-import { FOOD, STONE, WOOD, PLANKS, TOOLS } from '../resources'
+import { FOOD, STONE, WOOD, PLANKS, TOOLS, RESEARCH } from '../resources'
 import { FOREST, ROCK } from '../terrain'
+import { ADVANCED_ENGINEERING } from '../tech'
 
 export const LUMBER_CAMP = 'lumber_camp'
 export const FARM = 'farm'
@@ -21,6 +22,8 @@ export const MARKET = 'market'
 export const SAWMILL = 'sawmill'
 export const WORKSHOP = 'workshop'
 export const TOWN_HALL = 'town_hall'
+export const RESEARCH_LAB = 'research_lab'
+export const FOUNDRY = 'foundry'
 
 // [tuning] Unlock gates (M4, R5) — the milestone cadence, authored as data on the
 // defs below. Quarry appears once you've built a few things; the Market is the
@@ -38,6 +41,10 @@ const MARKET_UNLOCK_POPULATION = 8
 const SAWMILL_UNLOCK_BUILDINGS = 4
 const WORKSHOP_UNLOCK_PLANKS = 10
 const TOWN_HALL_UNLOCK_TOOLS = 5
+
+// [tuning] M9. The Research Lab opens once the chain produces Tools (a resourceAmount gate, no
+// tech needed — it must be reachable *before* any research, or RP could never start flowing).
+const RESEARCH_LAB_UNLOCK_TOOLS = 5
 
 // [tuning] Shared worker-slot count for the M3 producers. Two slots per building
 // makes partial staffing (50%) a visible, forgiving state (P1) without deep micro.
@@ -202,5 +209,55 @@ export const buildings: ReadonlyArray<BuildingDef> = [
     components: [{ kind: 'service_aura', radius: 3, percent: 0.25 }],
     // Opens once Tools exist (R5) — the end of the chain unlocks the thing you built it for.
     requires: [{ kind: 'resourceAmount', resourceId: TOOLS, min: TOWN_HALL_UNLOCK_TOOLS }],
+  },
+  {
+    id: RESEARCH_LAB,
+    name: 'Research Lab',
+    // [tuning] Costs Planks + Tools — a late structure that diverts the refined chain into
+    // research (the Pillar-4 "growth vs research" tradeoff, GDD §22).
+    cost: { [PLANKS]: 20, [TOOLS]: 10 },
+    components: [
+      {
+        kind: 'producer',
+        // The RP source (M9, GDD §22): consumes a refined good (Tools) + labor (the workforce
+        // slots) and emits Research Points. Reuses the M7 recipe machinery verbatim — RP is just
+        // another output. [tuning] 0.5 Tools/s → 1 RP/s at full staffing, so research genuinely
+        // competes with the Town Hall (also Tools-hungry) for the chain's output.
+        inputs: [{ resourceId: TOOLS, ratePerSec: 0.5 }],
+        outputs: [{ resourceId: RESEARCH, ratePerSec: 1 }],
+      },
+      { kind: 'workforce', capacity: WORKER_SLOTS },
+    ],
+    // Reachable without any tech (a resourceAmount gate) — the bootstrap that starts RP flowing
+    // before the tree can be touched. No deadlock: you research *after* the Lab produces RP.
+    requires: [{ kind: 'resourceAmount', resourceId: TOOLS, min: RESEARCH_LAB_UNLOCK_TOOLS }],
+  },
+  {
+    id: FOUNDRY,
+    name: 'Foundry',
+    // [tuning] Costs Tools + Stone — an upgrade you buy once the chain is mature.
+    cost: { [TOOLS]: 20, [STONE]: 20 },
+    components: [
+      {
+        kind: 'producer',
+        // An unlock-node payoff (M9): a high-yield Tools factory — same recipe shape as the
+        // Workshop but double the output per input, so researching Advanced Engineering
+        // *changes how you make Tools*, not just how much (GDD §64 "more than bigger numbers").
+        // [tuning] 1 Plank + 1 Stone → 2 Tools/s at full staffing (vs the Workshop's 1).
+        inputs: [
+          { resourceId: PLANKS, ratePerSec: 1 },
+          { resourceId: STONE, ratePerSec: 1 },
+        ],
+        outputs: [{ resourceId: TOOLS, ratePerSec: 2 }],
+      },
+      { kind: 'workforce', capacity: FACTORY_SLOTS },
+    ],
+    // Like the Workshop it wants the rock region (D11 reused).
+    adjacencyBonuses: [{ terrain: ROCK, percentPerTile: 0.1 }],
+    // Gated behind a technology (M9, D16 extension): the tech tree's `techUnlocked` requirement
+    // is the exact same generic predicate as every other gate — the tech tree *reuses* the
+    // unlock system rather than replacing it. This building is the effect of the
+    // `advanced_engineering` node (the inverse of that node's "unlock" listing).
+    requires: [{ kind: 'techUnlocked', techId: ADVANCED_ENGINEERING }],
   },
 ]

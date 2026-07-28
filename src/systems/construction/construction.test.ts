@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { emptyStats } from '../stats'
+import { emptyResearch } from '../tech'
 import { buyBuilding } from './construction'
 import { buildRegistry, LUMBER_CAMP, WOOD } from '../../content'
 import type { CityState } from '../../types/state'
@@ -17,6 +18,7 @@ const city = (wood: number): CityState => ({
   nextEntityId: 1,
   undo: [],
   rng: { seed: 1, cursor: 0 },
+  research: emptyResearch(),
   stats: emptyStats(),
 })
 

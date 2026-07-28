@@ -12,6 +12,7 @@ export const FOOD = 'food'
 export const STONE = 'stone'
 export const PLANKS = 'planks'
 export const TOOLS = 'tools'
+export const RESEARCH = 'research'
 
 export const resources: ReadonlyArray<ResourceDef> = [
   {
@@ -48,5 +49,14 @@ export const resources: ReadonlyArray<ResourceDef> = [
     // Tools are precious, spent on big builds, not stockpiled endlessly.
     name: 'Tools',
     baseCap: 300,
+  },
+  {
+    id: RESEARCH,
+    // Research Points (M9): produced by the Research Lab (consumes Tools + labor) and spent on
+    // technology nodes. Modelled as a normal resource so it reuses the ledger, production, and
+    // economy — the GDD's "flow, don't hoard" intent is approximated by a modest cap here
+    // rather than an auto-spend queue (deferred). [tuning] cap sized to hold a few nodes' worth.
+    name: 'Research',
+    baseCap: 200,
   },
 ]

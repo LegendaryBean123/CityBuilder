@@ -28,6 +28,7 @@ import { generateMap, BOARD_WIDTH, BOARD_HEIGHT } from '../placement/mapGen'
 import { STARTING_POPULATION, assignWorker, unassignWorker } from '../citizens/citizens'
 import { resolvePopulation } from '../citizens/population'
 import { emptyStats, accrueStats } from '../stats'
+import { emptyResearch, researchTech } from '../tech'
 
 // [tuning] Manual tap yield (MVP: +1 Wood, no cooldown → ~25 taps to first build).
 export const GATHER_AMOUNT = 1
@@ -57,6 +58,8 @@ export function createInitialCity(registry: ContentRegistry, seed: number): City
     nextEntityId: 1,
     undo: [],
     rng,
+    // Nothing researched yet (M9); the research intent fills this as the player spends RP.
+    research: emptyResearch(),
     // Per-run statistics start empty (M8); the stats tick step fills them as play proceeds.
     stats: emptyStats(),
   }
@@ -205,6 +208,14 @@ function applyIntent(
     case 'expandLand': {
       const { city: next, ok } = expandLand(city)
       if (ok) emit({ type: 'landExpanded', width: next.map.width, height: next.map.height })
+      return next
+    }
+    case 'researchTech': {
+      // Research is a deterministic transaction over CityState (spend RP + unlock the node),
+      // applied like any other intent — so live play, offline replay, and the replay-determinism
+      // test drive the exact same code path. A failed transaction is a silent no-op.
+      const { city: next, ok } = researchTech(city, intent.techId, registry)
+      if (ok) emit({ type: 'techUnlocked', techId: intent.techId })
       return next
     }
     default: {
