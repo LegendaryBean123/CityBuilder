@@ -16,6 +16,9 @@ import { RESEARCH, TOWN } from '../content'
 import { IMPROVED_TOOLS } from '../content/tech'
 import { inEra } from '../test/city'
 
+/** Research is a Build-window verb since M11 ("what do I invest in?"), so tests navigate there. */
+const buildTab = (): HTMLElement => screen.getByRole('tab', { name: 'Build' })
+
 /**
  * Seed a run with `rp` Research banked and the city chartered as a Town — the era that reveals
  * research (M10) — so a node is actually researchable from the UI.
@@ -46,6 +49,7 @@ describe('research panel', () => {
     const user = userEvent.setup()
     render(<App />)
 
+    await user.click(buildTab())
     await user.click(screen.getByRole('button', { name: /^Research( ▾)?( •)?$/ }))
     expect(screen.getByRole('region', { name: /research tree/i })).toBeInTheDocument()
   })
@@ -55,6 +59,7 @@ describe('research panel', () => {
     seedWithResearch(100)
     render(<App />)
 
+    await user.click(buildTab())
     await user.click(screen.getByRole('button', { name: /^Research( ▾)?( •)?$/ }))
     const node = screen.getByText('Improved Toolmaking').closest('li')
     expect(node).not.toBeNull()

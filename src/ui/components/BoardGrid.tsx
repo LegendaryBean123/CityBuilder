@@ -44,6 +44,13 @@ export interface BoardGridProps {
   readonly width: number
   readonly tiles: ReadonlyArray<BoardTileView>
   readonly selectedEntityId: string | null
+  /**
+   * A building to flash after a cross-window jump (M11), or null. Presentation only, and
+   * distinct from selection: selection persists while the player works, the flash is a
+   * one-second "it's over here" that fades. Without it, arriving from a Manage row on a
+   * 256-tile board means hunting for the thing you just clicked.
+   */
+  readonly highlightedEntityId?: string | null
   /** The hovered tile while arming a place/move, or null. */
   readonly previewAt: { readonly x: number; readonly y: number } | null
   readonly previewValid: boolean
@@ -66,6 +73,7 @@ export function BoardGrid({
   width,
   tiles,
   selectedEntityId,
+  highlightedEntityId = null,
   previewAt,
   previewValid,
   previewLabel,
@@ -84,6 +92,7 @@ export function BoardGrid({
       {tiles.map((tile) => {
         const isPreview = previewAt?.x === tile.x && previewAt?.y === tile.y
         const isSelected = tile.entityId != null && tile.entityId === selectedEntityId
+        const isHighlighted = tile.entityId != null && tile.entityId === highlightedEntityId
         const terrainClass = TERRAIN_CLASS[tile.terrain] ?? 'bg-slate-800'
         return (
           <button
@@ -97,6 +106,15 @@ export function BoardGrid({
               isSelected ? 'ring-2 ring-amber-300' : 'ring-1 ring-black/20'
             } hover:brightness-125`}
           >
+            {isHighlighted && (
+              <motion.span
+                aria-hidden
+                className="pointer-events-none absolute inset-0 rounded-sm ring-2 ring-sky-300"
+                initial={{ opacity: 0.9 }}
+                animate={{ opacity: [0.9, 0.2, 0.9] }}
+                transition={{ duration: 0.5, repeat: 1, ease: 'easeInOut' }}
+              />
+            )}
             {tile.marker && <BuildingMarker label={tile.marker} active={tile.active ?? false} />}
             {isPreview && (
               <span

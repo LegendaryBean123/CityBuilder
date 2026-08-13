@@ -25,6 +25,13 @@ import {
   workforceCapacity,
 } from '../systems/citizens/citizens'
 import { isBuildingUnlocked, unmetRequirements } from '../systems/unlocks/unlocks'
+import { cityLedger, type StorageForecast } from '../systems/economy/storage'
+import {
+  buildingRows,
+  countIssues,
+  rankLedger,
+  type BuildingRow,
+} from '../systems/advisor/bottleneck'
 import { techTreeView, type TechNodeView } from '../systems/tech'
 import { eraAvailability, eraProgressView, type EraProgressView } from '../systems/eras'
 import { canExpandLand, isBoardMaxed, landExpansionCost } from '../systems/placement/land'
@@ -75,6 +82,14 @@ export const selectCanAffordBuilding =
 // These return branch references that are identity-stable across production ticks
 // (structural sharing, D2) and change only on a placement op — so a board/tray/
 // panel subscribed to them re-renders on place/move/remove, never every tick.
+
+/**
+ * The whole city branch. A deliberately *wide* subscription — the city reference changes on
+ * every production tick — so it is only for views that already redraw every tick (the Manage
+ * dashboard's live figures). Anything on the hot path that doesn't should take a narrower
+ * selector below.
+ */
+export const selectCity = (s: GameStoreState): CityState => s.game.world.city
 
 /** The board's terrain (stable ref; regenerated only at city creation). */
 export const selectMap = (s: GameStoreState): MapState => s.game.world.city.map
@@ -206,6 +221,60 @@ export const selectCanAdvanceEra = (s: GameStoreState): boolean =>
 export const selectEraProgress: (s: GameStoreState) => EraProgressView = memoOnCity((city) =>
   eraProgressView(city, registry),
 )
+
+// ── The Manage dashboard (M11) ───────────────────────────────────────────────
+// Three object-returning reads behind the city memo, plus the badge count that reuses them.
+// Every figure is derived from the same production/citizens/economy functions the sim runs —
+// the dashboard displays the economy, it never computes a second one.
+
+/**
+ * The resource ledger in attention order: amount, cap, net rate, and a time-to-full/empty
+ * forecast per resource, deficits first. Data-driven over the registry, so a new resource
+ * appears with no code change.
+ */
+export const selectLedger: (s: GameStoreState) => readonly StorageForecast[] = memoOnCity((city) =>
+  rankLedger(cityLedger(city, registry, spatial)),
+)
+
+/**
+ * Every assignable/producing building with its staffing, output, status, and how much
+ * throughput empty worker slots are costing. Returned *unsorted* (placement order): the sort
+ * is view state, applied by the window, so changing the sort re-orders without recomputing
+ * the economy.
+ */
+export const selectBuildingRows: (s: GameStoreState) => readonly BuildingRow[] = memoOnCity(
+  (city) => buildingRows(city, registry, spatial),
+)
+
+/** The workforce panel's figures — the aggregate pool and where it can go. */
+export interface WorkforceSummary {
+  readonly population: number
+  readonly assigned: number
+  readonly idle: number
+  readonly housingCapacity: number
+  readonly jobCapacity: number
+  readonly openJobs: number
+}
+
+/** Population, allocation, and headroom — all derived from staffing, never stored (§5.4). */
+export const selectWorkforce: (s: GameStoreState) => WorkforceSummary = memoOnCity((city) => ({
+  population: city.population,
+  assigned: assignedCitizens(city),
+  idle: idleCitizens(city),
+  housingCapacity: housingCapacity(city, registry),
+  jobCapacity: jobCapacity(city, registry),
+  openJobs: openJobs(city, registry),
+}))
+
+/**
+ * How many things want attention right now — the Manage tab's badge. A primitive, and on the
+ * hot path (the switcher is mounted in every window), so it is built from the *memoised* ledger
+ * and building rows above: when Manage is open the two reads are shared, and when it is closed
+ * the badge is the only consumer. Counting the same arrays the window renders is also what
+ * guarantees the badge and the list can never disagree.
+ */
+export const selectIssueCount = (s: GameStoreState): number =>
+  countIssues(selectLedger(s), selectBuildingRows(s), selectHasStaffableWork(s))
 
 /** Whether the player can expand the board right now (not maxed and affordable). */
 export const selectCanExpandLand = (s: GameStoreState): boolean => canExpandLand(s.game.world.city)

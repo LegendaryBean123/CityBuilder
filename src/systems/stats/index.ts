@@ -20,3 +20,4 @@ export {
   eraDuration,
   sessionSummary,
 } from './queries'
+export { trendData, type TrendData, type TrendSeries } from './trends'
