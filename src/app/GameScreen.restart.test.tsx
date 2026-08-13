@@ -3,26 +3,39 @@
 // Drives the real GameScreen through the DOM — play a little, then Restart — to
 // confirm the two-step confirm wipes the city back to a fresh first-launch state
 // (and that Cancel leaves progress untouched).
-import { describe, it, expect } from 'vitest'
+//
+// Since M11 the play-a-little half spans two windows (buy in Build, place in City), which
+// makes this incidentally the frame's end-to-end navigation check: the same session moves
+// between canvases and the game state follows.
+import { describe, it, expect, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { GameScreen } from './GameScreen'
+import { useUiStore } from '../state/stores/uiStore'
+
+/** A window tab. Matched by prefix because a tab's accessible name grows an attention badge. */
+const tab = (name: string): HTMLElement => screen.getByRole('tab', { name: new RegExp(`^${name}`) })
 
 describe('restart button', () => {
+  // The frame's active window is ephemeral view state shared across tests in this file.
+  beforeEach(() => useUiStore.getState().reset())
+
   it('plays a bit, then Restart wipes the city back to fresh', async () => {
     render(<GameScreen />)
 
     // Let initGame() settle (async load of the empty save + loop/autosave start).
     await waitFor(() => expect(screen.getByText('Gather Wood (+1)')).toBeInTheDocument())
 
-    // 1) Play: gather 25 wood, then buy a Lumber Camp (cost 25 wood).
+    // 1) Play: gather 25 wood in the City, then buy a Lumber Camp in Build (cost 25 wood).
     const gather = screen.getByText('Gather Wood (+1)')
     for (let i = 0; i < 25; i++) fireEvent.click(gather)
 
+    fireEvent.click(tab('Build'))
     const buy = await screen.findByText(/^Buy Lumber Camp/)
     fireEvent.click(buy)
 
-    // The bought camp now sits in the inventory tray ("Lumber Camp ×1"), and the
-    // advisor reflects the unplaced building — both are clean inventory signals.
+    // Back to the City: the bought camp now sits in the inventory tray ("Lumber Camp ×1"), and
+    // the HUD advisor reflects the unplaced building — both are clean inventory signals.
+    fireEvent.click(tab('City'))
     const tray = () => screen.getByLabelText('Inventory')
     await waitFor(() => expect(within(tray()).getByText(/Lumber Camp ×1/)).toBeInTheDocument())
     expect(screen.getByText(/You have 1 building to place/)).toBeInTheDocument()
@@ -48,7 +61,9 @@ describe('restart button', () => {
 
     const gather = screen.getByText('Gather Wood (+1)')
     for (let i = 0; i < 25; i++) fireEvent.click(gather)
+    fireEvent.click(tab('Build'))
     fireEvent.click(await screen.findByText(/^Buy Lumber Camp/))
+    fireEvent.click(tab('City'))
     await waitFor(() =>
       expect(
         within(screen.getByLabelText('Inventory')).getByText(/Lumber Camp ×1/),
